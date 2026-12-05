@@ -15,12 +15,13 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <style>
   /* 디자인 토큰. 이름과 값은 Astryx(https://github.com/meta/astryx)의 neutral 테마를 따르고, 짠허브(ZzanHub/index.html)와 같은 것을 쓴다.
-     Astryx 컴포넌트는 React 19가 있어야 해서, 빌드 없는 이 화면은 토큰과 생김새만 빌려 쓴다. */
+     Astryx 컴포넌트는 React 19가 있어야 해서, 빌드 없는 이 화면은 토큰과 생김새만 빌려 쓴다.
+     강조색(--color-accent)은 짠딜의 색인 초록이다. 짠짠 서비스는 저마다 한 가지 색을 쓴다 — 모여락 코랄, 짠내항공 파랑, 미픽 바이올렛, 짠딜 초록. */
   :root {
     color-scheme: light dark;
     --color-background-body: #f5f2ec; --color-background-card: #ffffff; --color-background-muted: #ebe8e1;
     --color-text-primary: #000000; --color-text-secondary: #474747; --color-text-disabled: #919191;
-    --color-accent: #1b1b1b; --color-on-accent: #ffffff;
+    --color-accent: #1e8f5c; --color-on-accent: #ffffff;
     --color-neutral: #0000000f; --color-overlay-hover: #0000000d;
     --color-border: #00000014; --color-border-emphasized: #d4d4d4;
     --color-info: #0074e2; --color-success: #198100; --color-error: #c9303a; --color-text-error: #c0262c;
@@ -35,7 +36,7 @@
     :root {
       --color-background-body: #1b1b1b; --color-background-card: #262626; --color-background-muted: #303030;
       --color-text-primary: #ffffff; --color-text-secondary: #b9b9b9; --color-text-disabled: #777777;
-      --color-accent: #f1f1f1; --color-on-accent: #111111;
+      --color-accent: #57d596; --color-on-accent: #0c2417;
       --color-neutral: #ffffff1a; --color-overlay-hover: #ffffff0d;
       --color-border: #ffffff1a; --color-border-emphasized: #525252;
       --color-info: #6d9cfe; --color-success: #64af4c; --color-error: #ff705d; --color-text-error: #ffaea7;
@@ -49,7 +50,7 @@
          font-family: var(--font-family-body); -webkit-font-smoothing: antialiased; }
   a { color: inherit; text-decoration: none; }
   button, input { font: inherit; color: inherit; }
-  :focus-visible { outline: 2px solid var(--color-info); outline-offset: 2px; }
+  :focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
   .wrap { max-width: 860px; margin: 0 auto; padding: 0 20px; }
 
   /* 상단 */
@@ -63,7 +64,7 @@
   .others:hover { background: color-mix(in srgb, var(--color-text-primary) 12%, transparent); }
   /* 제목: 가는 글씨에 굵은 글씨로 힘을 준다 */
   h1 { font-size: 32px; line-height: 1.25; margin: 22px 0 8px; letter-spacing: -.03em; font-weight: 400; }
-  h1 em { font-style: normal; font-weight: 700; }
+  h1 em { font-style: normal; font-weight: 700; color: var(--color-accent); }
   .lede { color: var(--color-text-secondary); font-size: 14.5px; }
   .status { margin-top: 14px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; color: var(--color-text-secondary); font-size: 13px; }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--color-success); flex: none; }
@@ -86,12 +87,23 @@
   .chips.malls .chip { padding: 5px 12px; font-size: 12.5px; }
   .search { flex: 1 1 180px; min-width: 0; height: 38px; padding: 0 16px; border: 1px solid var(--color-border-emphasized); border-radius: var(--radius-full);
             background: var(--color-background-card); }
+  /* 정렬: 셋 중 하나를 고르는 묶음 버튼 */
+  .seg { display: inline-flex; background: var(--color-background-card); border: 1px solid var(--color-border-emphasized); border-radius: var(--radius-full); padding: 3px; gap: 2px; }
+  .seg button { cursor: pointer; border: 0; background: none; padding: 5px 12px; border-radius: var(--radius-full); font-size: 13px; font-weight: 500; white-space: nowrap; }
+  .seg button[aria-pressed=true] { background: var(--color-accent); color: var(--color-on-accent); font-weight: 600; }
   .search::placeholder, .keyword-form input::placeholder { color: var(--color-text-disabled); }
 
   /* 키워드 알림 */
-  .alerts { margin: 18px 0 0; padding: 18px 20px; background: var(--color-background-card); border-radius: 1.25rem; box-shadow: var(--shadow-low); }
-  .alerts-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-  .alerts-head h2 { margin: 0; font-size: 17px; font-weight: 600; letter-spacing: -.01em; }
+  .alerts { margin: 16px 0 0; padding: 12px 14px 12px 20px; background: var(--color-background-card); border-radius: 1.25rem; box-shadow: var(--shadow-low); }
+  .alerts[open] { padding-bottom: 18px; }
+  .alerts-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; cursor: pointer; list-style: none; border-radius: var(--radius-element); }
+  .alerts-head::-webkit-details-marker { display: none; }
+  .alerts-head h2 { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -.01em; display: flex; align-items: center; gap: 8px; }
+  .alerts-head h2::before { content: ""; width: 7px; height: 7px; border-right: 2px solid var(--color-text-secondary); border-bottom: 2px solid var(--color-text-secondary);
+                            transform: rotate(-45deg); transition: transform var(--duration-fast); }
+  .alerts[open] .alerts-head h2::before { transform: rotate(45deg); }
+  .alerts-head small { font-size: 13px; font-weight: 500; color: var(--color-text-secondary); }
+  .alerts > :not(summary) { margin-right: 6px; }
   .alerts p { margin: 6px 0 0; font-size: 13px; color: var(--color-text-secondary); }
   .alerts p.warn { color: var(--color-text-error); }
   .toggle { cursor: pointer; height: 36px; padding: 0 16px; border-radius: var(--radius-full); border: 0; background: var(--color-neutral);
@@ -146,7 +158,7 @@
   .mall img { height: 14px; width: auto; max-width: 44px; object-fit: contain; display: block; }
   .deal .title { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
   /* 종료된 딜: 흐리게 하고 제목에 줄을 긋는다. */
-  .badge.ended { background: var(--color-accent); color: var(--color-on-accent); }
+  .badge.ended { background: var(--color-text-primary); color: var(--color-background-card); }
   .deal.ended .title { text-decoration: line-through; color: var(--color-text-secondary); font-weight: 500; }
   .deal.ended .price, .deal.ended .mall { opacity: .5; }
   .hide-ended { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--color-text-secondary); white-space: nowrap; cursor: pointer; }
@@ -158,7 +170,7 @@
   /* 바닥글 */
   .site-footer { border-top: 1px solid var(--color-border); padding: 32px 0 40px; text-align: center; }
   .foot-title { margin: 0; font-weight: 600; font-size: 15px; }
-  .foot-title em { font-style: normal; font-weight: 700; }
+  .foot-title em { font-style: normal; font-weight: 700; color: var(--color-accent); }
   .foot-sub { margin: 4px 0 0; font-size: 13px; color: var(--color-text-secondary); }
   .foot-links { list-style: none; margin: 16px 0 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
   .foot-links a { display: inline-flex; align-items: center; gap: 6px; height: 38px; padding: 0 16px; border-radius: var(--radius-full);
@@ -201,24 +213,30 @@
   <div class="wrap filter-row">
     <div class="chips" id="sources" role="group" aria-label="출처 고르기"></div>
     <input class="search" id="search" type="search" placeholder="제목·쇼핑몰 검색" aria-label="제목·쇼핑몰 검색" autocomplete="off">
+    <div class="seg" id="sort" role="group" aria-label="정렬">
+      <button type="button" data-sort="new" aria-pressed="true">최신순</button>
+      <button type="button" data-sort="likes" aria-pressed="false">추천순</button>
+      <button type="button" data-sort="views" aria-pressed="false">조회순</button>
+    </div>
     <label class="hide-ended"><input type="checkbox" id="hideEnded">종료된 딜 숨기기</label>
     <div class="chips malls" id="malls" role="group" aria-label="쇼핑몰 고르기"></div>
   </div>
 </div>
 
 <main class="wrap">
-  <section class="alerts" aria-labelledby="alertsTitle">
-    <div class="alerts-head">
-      <h2 id="alertsTitle">키워드 알림</h2>
+  <!-- 접어 둔다. 이 화면의 주인공은 글 목록이라, 키워드 설정이 늘 펼쳐져 있으면 목록이 그만큼 아래로 밀린다. -->
+  <details class="alerts">
+    <summary class="alerts-head">
+      <h2 id="alertsTitle">키워드 알림 <small id="alertsCount"></small></h2>
       <button type="button" class="toggle" id="pushToggle" aria-pressed="false">알림 켜기</button>
-    </div>
+    </summary>
     <p id="alertsHint"></p>
     <div class="keywords" id="keywords"></div>
     <form class="keyword-form" id="keywordForm">
       <input id="keywordInput" maxlength="40" placeholder="예: SSD, 닭가슴살, 5070" aria-label="알림 받을 키워드" autocomplete="off">
       <button type="submit">추가</button>
     </form>
-  </section>
+  </details>
 
   <section class="list" id="list" aria-label="핫딜 목록"></section>
 </main>
@@ -259,7 +277,7 @@ const NOTIFY_MAX = 5;               // 한 번 새로 읽을 때 띄우는 알�
 const KEYWORDS_KEY = "zzandeal.keywords";
 
 let posts = [], lastRun = null, loadError = "";
-let selectedSource = null, selectedMall = null, searchText = "";
+let selectedSource = null, selectedMall = null, searchText = "", sortBy = "new";
 let keywords = JSON.parse(localStorage.getItem(KEYWORDS_KEY) || "[]");
 let notifiedIds = null;            // 알림 여부를 이미 따져 본 글. 처음 읽기 전에는 null
 let seenIds = null;                // 화면을 연 뒤 새로 들어온 글에 '새 글' 표시를 붙이기 위한 기록
@@ -410,6 +428,8 @@ function render() {
     && !(hideEnded && post.ended)
     && (!selectedMall || post.mallInfo?.name === selectedMall)
     && (!needle || squash(`${post.mall ?? ""} ${post.mallInfo?.name ?? ""} ${post.title}`).includes(needle)));
+  // 추천순·조회순은 그 값이 큰 글부터. 값이 없는 글(그 사이트 목록에 없는 경우)은 뒤로 보낸다. 최신순은 읽어 온 순서 그대로다.
+  if (sortBy !== "new") shown.sort((a, b) => (b[sortBy] ?? -1) - (a[sortBy] ?? -1));
 
   if (!shown.length) {
     $("list").innerHTML = `<div class="empty">${loadError ? "지금은 글을 보여줄 수 없습니다." : posts.length ? "조건에 맞는 글이 없습니다." : "아직 모은 글이 없습니다."}</div>`;
@@ -445,6 +465,7 @@ const notifyOn = () => notifySupported && Notification.permission === "granted" 
 function renderAlerts(message = "", isWarning = false) {
   $("keywords").innerHTML = keywords.map(keyword =>
     `<span class="keyword">${escapeHtml(keyword)}<button type="button" data-keyword="${escapeHtml(keyword)}" aria-label="${escapeHtml(keyword)} 지우기">×</button></span>`).join("");
+  $("alertsCount").textContent = keywords.length ? `${keywords.length}개 등록` : "눌러서 키워드 등록";
   const toggle = $("pushToggle");
   toggle.setAttribute("aria-pressed", String(notifyOn()));
   toggle.textContent = notifyOn() ? "알림 켜짐" : "알림 켜기";
@@ -516,6 +537,13 @@ $("malls").addEventListener("click", event => {
   document.querySelector("#malls .chip[aria-pressed=true]")?.focus({ preventScroll: true });
 });
 $("hideEnded").addEventListener("change", render);
+$("sort").addEventListener("click", event => {
+  const button = event.target.closest("[data-sort]");
+  if (!button) return;
+  sortBy = button.dataset.sort;
+  document.querySelectorAll("#sort button").forEach(b => b.setAttribute("aria-pressed", String(b === button)));
+  render();
+});
 // 로고 파일을 못 읽으면 머리글자 아이콘으로 바꾼다. (error 이벤트는 위로 올라오지 않아 캡처 단계에서 받는다)
 $("list").addEventListener("error", event => {
   const img = event.target;
