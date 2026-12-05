@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" role="img" aria-label="짠딜">
+  <rect x="10" y="10" width="100" height="100" rx="28" fill="#1e8f5c"/>
+  <!-- 가격표 -->
+  <g transform="rotate(-20 60 62)">
+    <path d="M40 34h34a8 8 0 0 1 6.200 2.900l14 17a8 8 0 0 1 0 10.200l-14 17A8 8 0 0 1 74 84H40a8 8 0 0 1-8-8V42a8 8 0 0 1 8-8z" fill="#ffffff"/>
+    <circle cx="77" cy="59" r="5.500" fill="#1e8f5c"/>
+    <!-- 값이 떨어진다는 뜻의 아래 화살표 -->
+    <path d="M51 46v22M42 60l9 9 9-9" fill="none" stroke="#1e8f5c" stroke-width="6.500" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <!-- 소금 알갱이 -->
+  <g fill="#ffffff">
+    <rect x="22" y="88" width="8" height="8" rx="2" transform="rotate(15 26 92)" opacity=".9"/>
+    <rect x="36" y="96" width="6" height="6" rx="1.500" transform="rotate(-20 39 99)" opacity=".75"/>
+  </g>
+</svg>
