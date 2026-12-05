@@ -176,6 +176,29 @@
   .deal .price { text-align: right; font-weight: 700; font-size: 15px; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .deal .price small { display: block; font-size: 11.5px; font-weight: 400; color: var(--color-text-secondary); }
   .empty { padding: 40px 16px; text-align: center; color: var(--color-text-secondary); }
+  /* 글 한 줄 전체가 원글 링크로 눌리게 제목 링크를 줄 전체로 넓히고, 찜 버튼만 그 위에 올린다. */
+  .deal { position: relative; }
+  .deal .title::after { content: ""; position: absolute; inset: 0; }
+  .deal:has(.title:focus-visible) { outline: 2px solid var(--color-accent); outline-offset: -2px; }
+  .deal .title:focus-visible { outline: none; }
+  .star { position: relative; z-index: 1; margin-left: auto; cursor: pointer; width: 32px; height: 32px; border: 0; border-radius: 50%; background: none;
+          color: var(--color-text-disabled); font-size: 17px; line-height: 1; }
+  .star:hover { background: var(--color-neutral); color: var(--color-text-primary); }
+  .star[aria-pressed=true] { color: #e0a100; }
+  .also { display: inline-flex; align-items: center; gap: 3px; }
+  .also .src-mark { width: 20px; height: 20px; }
+  .also .src-mark img { height: 12px; }
+  .more-btn { display: block; width: 100%; cursor: pointer; padding: 14px; border: 0; border-top: 1px solid var(--color-border); background: none; font-weight: 600; }
+  .more-btn:hover { background: var(--color-overlay-hover); }
+  /* 필터 더 보기 */
+  .alerts-box + .alerts-box { margin-top: 10px; }
+  .opt-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 14px; font-size: 13px; }
+  .opt-row > b { font-weight: 600; flex: none; min-width: 64px; }
+  .opt-row input[type=number] { width: 110px; height: 36px; padding: 0 12px; border: 1px solid var(--color-border-emphasized); border-radius: var(--radius-full); background: var(--color-background-card); }
+  .opt-row label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; color: var(--color-text-secondary); }
+  .opt-row input[type=checkbox] { accent-color: var(--color-accent); width: 16px; height: 16px; margin: 0; }
+  .keyword.mute { background: var(--color-neutral); }
+  .reset { cursor: pointer; border: 0; background: none; padding: 6px 4px; font-size: 13px; font-weight: 600; color: var(--color-accent); }
 
   /* 바닥글 */
   .site-footer { border-top: 1px solid var(--color-border); padding: 32px 0 40px; text-align: center; }
@@ -202,6 +225,10 @@
     .deal .price { text-align: left; }
     .deal .price small { display: inline; margin-left: 6px; }
     .filter-row .chips { flex: 1 1 100%; }
+    /* 좁은 화면에서는 조건 막대가 화면의 3분의 1을 가려서, 붙여 두지 않고 함께 스크롤한다. */
+    .filters { position: static; }
+    .opt-row > b { min-width: 0; }
+    .opt-row input[type=number] { width: 100px; }
   }
 </style>
 </head>
@@ -229,6 +256,7 @@
       <button type="button" data-sort="views" aria-pressed="false">조회순</button>
     </div>
     <label class="hide-ended"><input type="checkbox" id="hideEnded">종료된 딜 숨기기</label>
+    <div class="chips malls" id="cats" role="group" aria-label="분류 고르기"></div>
     <div class="chips malls" id="malls" role="group" aria-label="쇼핑몰 고르기"></div>
   </div>
 </div>
@@ -248,6 +276,31 @@
     </form>
   </details>
   <button type="button" class="toggle" id="pushToggle" aria-pressed="false">알림 켜기</button>
+  </div>
+
+  <div class="alerts-box">
+  <details class="alerts" id="moreFilters">
+    <summary class="alerts-head">
+      <h2>필터 더 보기 <small id="moreCount"></small></h2>
+    </summary>
+    <div class="opt-row">
+      <b>가격</b>
+      <input id="priceMin" type="number" min="0" step="1000" inputmode="numeric" placeholder="최소 (원)" aria-label="최소 가격(원)">
+      <span aria-hidden="true">~</span>
+      <input id="priceMax" type="number" min="0" step="1000" inputmode="numeric" placeholder="최대 (원)" aria-label="최대 가격(원)">
+    </div>
+    <div class="opt-row">
+      <label><input type="checkbox" id="savedOnly">찜한 글만 보기 <span id="savedCount"></span></label>
+      <label><input type="checkbox" id="hideNoise" checked>적립·이벤트성 글 숨기기</label>
+      <label><input type="checkbox" id="mergeDup" checked>같은 상품 묶기</label>
+    </div>
+    <div class="opt-row"><b>제외 키워드</b><span style="color:var(--color-text-secondary)">제목이나 쇼핑몰 이름에 들어 있으면 목록에서 숨깁니다.</span></div>
+    <div class="keywords" id="mutes"></div>
+    <form class="keyword-form" id="muteForm">
+      <input id="muteInput" maxlength="40" placeholder="예: 적립, 랜덤, 라방" aria-label="숨길 키워드" autocomplete="off">
+      <button type="submit">추가</button>
+    </form>
+  </details>
   </div>
 
   <section class="list" id="list" aria-label="핫딜 목록"></section>
@@ -290,7 +343,15 @@ const KEYWORDS_KEY = "zzandeal.keywords";
 
 let posts = [], lastRun = null, loadError = "";
 let selectedSource = null, selectedMall = null, searchText = "", sortBy = "new";
-let keywords = JSON.parse(localStorage.getItem(KEYWORDS_KEY) || "[]");
+const MUTES_KEY = "zzandeal.mutes";     // 제외 키워드
+const SAVED_KEY = "zzandeal.saved";     // 찜한 글 (글이 목록에서 밀려나도 남도록 내용째 저장한다)
+const SAVED_MAX = 200;
+const PAGE_SIZE = 60;                   // 한 번에 그리는 글 수. 나머지는 '더 보기'로 연다
+let selectedCat = null, shownLimit = PAGE_SIZE;
+const readList = key => { try { const v = JSON.parse(localStorage.getItem(key) || "[]"); return Array.isArray(v) ? v : []; } catch { return []; } };
+let mutes = readList(MUTES_KEY);
+let saved = readList(SAVED_KEY);
+let keywords = readList(KEYWORDS_KEY);
 let notifiedIds = null;            // 알림 여부를 이미 따져 본 글. 처음 읽기 전에는 null
 let seenIds = null;                // 화면을 연 뒤 새로 들어온 글에 '새 글' 표시를 붙이기 위한 기록
 
@@ -397,6 +458,115 @@ const count = n => n.toLocaleString("ko-KR");
 
 const hitKeywords = post => { const haystack = squash(`${post.mall ?? ""} ${post.title}`); return keywords.filter(k => haystack.includes(squash(k))); };
 
+/* ── 분류·가격·중복 ──────────────────────────────────────────────────────── */
+
+// 사이트마다 다른 분류 이름('게임/SW', 'SW/게임', '게임S/W' …)을 공통 분류로 묶는다. 위에서부터 먼저 맞는 줄을 쓴다.
+const CATEGORIES = [
+  ["게임·SW", /게임|s\/?w|소프트/i],
+  ["상품권·모바일", /상품권|쿠폰|모바일\/상품권/i],
+  ["PC·가전", /pc|하드웨어|가전|a\/v|노트북|모바일|디지털/i],
+  ["먹거리", /먹거리|음식|식품/i],
+  ["패션·뷰티", /의류|패션|화장품|뷰티/i],
+  ["생활·취미", /생활|취미/i],
+];
+// 분류가 없는 글(뽐뿌)과 '생활/식품'처럼 뭉뚱그린 분류는 제목으로 어림한다. 못 맞히면 '기타'.
+const TITLE_HINTS = [
+  ["게임·SW", /스팀|steam|닌텐도|스위치\s?2?\b|ps5|플스|xbox|엑스박스|dlc|윈도우\s?1[01]|오피스\s?365/i],
+  ["상품권·모바일", /상품권|기프트\s?카드|기프티콘|요금제|유심|알뜰폰|포인트\s?충전|lte|5g\s|입장권|이용권/i],
+  ["먹거리", /한우|한돈|삼겹|갈비|소고기|돼지|닭가슴|닭다리|치킨|만두|라면|과자|커피|두유|우유|생수|콜라|사이다|음료|사과|감귤|과일|김치|쌀\s?\d|햇반|백미|참기름|견과|육개장|곰탕|요구르트|초콜릿|젤리|귤|딸기|계란|목살|오리|떡볶이|탕\s|찌개|비타민|오메가|밀크씨슬|유산균|락토핏|홍삼|구미/],
+  ["PC·가전", /ssd|ram|램\s?\d|그래픽|rtx|라데온|모니터|키보드|마우스|노트북|cpu|라이젠|인텔|이어폰|헤드폰|헤드셋|충전기|보조배터리|tv|청소기|에어프라이어|히터|가습기|공유기|태블릿|아이패드|갤럭시|아이폰/i],
+  ["패션·뷰티", /나이키|아디다스|뉴발란스|자켓|재킷|패딩|다운|신발|운동화|티셔츠|바지|후드|가방|백팩|샴푸|로션|선크림|향수|마스크팩|니트|셋업|슬리퍼|핸드크림|스킨케어|코트|양말/],
+  ["생활·취미", /물티슈|세제|휴지|화장지|우산|텀블러|냄비|프라이팬|매트|수건|칫솔|치약|봉투|이불|베개|수납|레고|캠핑/],
+];
+function categoryOf(post) {
+  const raw = post.category || "";
+  const vague = !raw || /생활\/식품/.test(raw);
+  if (!vague) return (CATEGORIES.find(([, p]) => p.test(raw)) || ["기타"])[0];
+  const hint = TITLE_HINTS.find(([, p]) => p.test(post.title || ""));
+  return hint ? hint[0] : raw ? "생활·취미" : "기타";
+}
+
+// 가격 표기를 원 단위 수로 읽는다. 엔·달러나 '게임별상이'처럼 원화로 볼 수 없으면 null.
+function priceOf(post) {
+  const text = String(post.price || "");
+  if (/무료/.test(text)) return 0;
+  if (/엔|円|\$|달러|usd|jpy/i.test(text)) return null;
+  const m = /(\d[\d,]*)/.exec(text);
+  return m ? +m[1].replace(/,/g, "") : null;
+}
+// 값이 거의 없는데 적립·출석·퀴즈 같은 말이 붙은 글은 살 물건이 아니라 포인트 모으기 글이다.
+const isNoise = post => (post.priceNum != null && post.priceNum <= 100) && /적립|출석|퀴즈|룰렛|응모|이벤트|라방|클릭|포인트/.test(post.title || "");
+
+// 같은 상품을 여러 곳에 올린 글을 찾기 위한 열쇠. 괄호 속 가격·배송 문구와 기호를 걷어낸 제목의 두 글자 묶음.
+const grams = text => {
+  const t = squash(text).replace(/[\[(（【][^\])）】]*[\])）】]/g, "").replace(/[^0-9a-z가-힣]/g, "");
+  const set = new Set();
+  for (let i = 0; i < t.length - 1; i++) set.add(t.slice(i, i + 2));
+  return set;
+};
+const similar = (a, b) => {
+  if (a.size < 6 || b.size < 6) return false;
+  let both = 0;
+  a.forEach(g => { if (b.has(g)) both++; });
+  return both / (a.size + b.size - both) >= 0.6;
+};
+// 다른 출처에 올라온 같은 상품(가격 같고 제목이 비슷한 글)을 앞선 글 하나로 묶는다. 묶인 글은 대표 글의 also 에 담긴다.
+function mergeDuplicates(list) {
+  const heads = [];
+  list.forEach(post => {
+    post.also = [];
+    const head = post.priceNum != null && heads.find(h => h.priceNum === post.priceNum && !h.ended === !post.ended
+      && h.source !== post.source && !h.also.some(o => o.source === post.source) && similar(h.grams, post.grams));
+    if (head) head.also.push(post); else heads.push(post);
+  });
+  return heads;
+}
+
+const isSaved = id => saved.some(item => item.id === id);
+function toggleSaved(id) {
+  if (isSaved(id)) saved = saved.filter(item => item.id !== id);
+  else {
+    const post = posts.find(item => item.id === id);
+    if (!post) return;
+    const { id: pid, source, title, url, mall, price, shipping, category, posted_at, ended } = post;
+    saved = [{ id: pid, source, title, url, mall, price, shipping, category, posted_at, ended }, ...saved].slice(0, SAVED_MAX);
+  }
+  localStorage.setItem(SAVED_KEY, JSON.stringify(saved));
+  render();
+}
+
+/* ── 주소에 조건 싣기 ────────────────────────────────────────────────────── */
+// 고른 조건을 주소 뒤에 붙여 둔다. 그 주소를 그대로 보내거나 즐겨찾기하면 같은 화면이 열린다.
+function writeUrl() {
+  const q = new URLSearchParams();
+  if (selectedSource) q.set("src", selectedSource);
+  if (selectedCat) q.set("cat", selectedCat);
+  if (selectedMall) q.set("mall", selectedMall);
+  if (searchText.trim()) q.set("q", searchText.trim());
+  if (sortBy !== "new") q.set("sort", sortBy);
+  if ($("hideEnded").checked) q.set("ended", "0");
+  if ($("priceMin").value) q.set("min", $("priceMin").value);
+  if ($("priceMax").value) q.set("max", $("priceMax").value);
+  if ($("savedOnly").checked) q.set("saved", "1");
+  const text = q.toString();
+  history.replaceState(null, "", text ? `?${text}` : location.pathname);
+}
+function readUrl() {
+  const q = new URLSearchParams(location.search);
+  selectedSource = SOURCE_NAMES[q.get("src")] ? q.get("src") : null;
+  selectedCat = q.get("cat") || null;
+  selectedMall = q.get("mall") || null;
+  searchText = q.get("q") || "";
+  $("search").value = searchText;
+  sortBy = ["likes", "views"].includes(q.get("sort")) ? q.get("sort") : "new";
+  document.querySelectorAll("#sort button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.sort === sortBy)));
+  $("hideEnded").checked = q.get("ended") === "0";
+  $("priceMin").value = /^\d+$/.test(q.get("min") || "") ? q.get("min") : "";
+  $("priceMax").value = /^\d+$/.test(q.get("max") || "") ? q.get("max") : "";
+  $("savedOnly").checked = q.get("saved") === "1";
+  if ($("priceMin").value || $("priceMax").value || $("savedOnly").checked) $("moreFilters").open = true;
+}
+
 function renderStatus() {
   if (loadError) {
     $("status").innerHTML = `<span class="dot bad"></span><span class="fail">글을 불러오지 못했습니다: ${escapeHtml(loadError)}</span>`;
@@ -415,7 +585,15 @@ function renderStatus() {
 
 function render() {
   renderStatus();
-  posts.forEach(post => { post.mallInfo ??= mallOf(post); });
+  // 찜한 글만 볼 때는 목록에서 밀려난 찜도 함께 보여준다.
+  const savedOnly = $("savedOnly").checked;
+  const all = savedOnly ? [...posts.filter(post => isSaved(post.id)), ...saved.filter(item => !posts.some(post => post.id === item.id))] : posts;
+  [...posts, ...all].forEach(post => {
+    post.mallInfo ??= mallOf(post);
+    post.cat ??= categoryOf(post);
+    if (post.priceNum === undefined) post.priceNum = priceOf(post);
+    post.grams ??= grams(post.title);
+  });
 
   const counts = {};
   posts.forEach(post => { counts[post.source] = (counts[post.source] || 0) + 1; });
@@ -434,9 +612,17 @@ function render() {
   // 고른 쇼핑몰이 이 출처에는 없어도 칩은 남긴다(0으로). 사라지면 무엇을 걸었는지 모르게 된다.
   if (selectedMall && mallKnown && !mallCounts.has(selectedMall)) mallCounts.set(selectedMall, 0);
   const mallNames = [...mallCounts].filter(([name, n]) => n >= MALL_CHIP_MIN || name === selectedMall).sort((a, b) => b[1] - a[1]).map(([name]) => name);
-  if (selectedMall && !mallCounts.has(selectedMall)) selectedMall = null;
+  if (selectedMall && posts.length && !mallCounts.has(selectedMall)) selectedMall = null;
   $("malls").innerHTML = mallNames.length ? `<button type="button" class="chip" data-mall="" aria-pressed="${!selectedMall}">모든 쇼핑몰</button>`
     + mallNames.map(name => `<button type="button" class="chip" data-mall="${escapeHtml(name)}" aria-pressed="${selectedMall === name}">${escapeHtml(name)}<small>${mallCounts.get(name)}</small></button>`).join("") : "";
+
+  // 분류 고르기: 고른 출처 안에서 센다.
+  const catCounts = new Map();
+  posts.forEach(post => { if (!selectedSource || post.source === selectedSource) catCounts.set(post.cat, (catCounts.get(post.cat) || 0) + 1); });
+  const catNames = [...CATEGORIES.map(([name]) => name), "기타"].filter(name => catCounts.get(name) || name === selectedCat);
+  if (selectedCat && posts.length && !catNames.includes(selectedCat)) selectedCat = null;
+  $("cats").innerHTML = catNames.length ? `<button type="button" class="chip" data-cat="" aria-pressed="${!selectedCat}">모든 분류</button>`
+    + catNames.map(name => `<button type="button" class="chip" data-cat="${escapeHtml(name)}" aria-pressed="${selectedCat === name}">${escapeHtml(name)}<small>${catCounts.get(name) || 0}</small></button>`).join("") : "";
 
   // 처음 불러온 글은 모두 본 것으로 치고, 그 뒤 자동 새로고침으로 들어온 글에만 '새 글' 표시를 붙인다.
   const isNew = seenIds ? (post => !seenIds.has(post.id)) : (() => false);
@@ -444,35 +630,57 @@ function render() {
 
   const needle = squash(searchText);
   const hideEnded = $("hideEnded").checked;
-  const shown = posts.filter(post => (!selectedSource || post.source === selectedSource)
-    && !(hideEnded && post.ended)
-    && (!selectedMall || post.mallInfo?.name === selectedMall)
-    && (!needle || squash(`${post.mall ?? ""} ${post.mallInfo?.name ?? ""} ${post.title}`).includes(needle)));
+  const min = $("priceMin").value === "" ? null : +$("priceMin").value, max = $("priceMax").value === "" ? null : +$("priceMax").value;
+  const hideNoise = $("hideNoise").checked;
+  const muted = mutes.map(squash);
+  let shown = all.filter(post => {
+    const text = squash(`${post.mall ?? ""} ${post.mallInfo?.name ?? ""} ${post.title}`);
+    return (!selectedSource || post.source === selectedSource)
+      && !(hideEnded && post.ended)
+      && (!selectedCat || post.cat === selectedCat)
+      && (!selectedMall || post.mallInfo?.name === selectedMall)
+      && (min == null || (post.priceNum != null && post.priceNum >= min))
+      && (max == null || (post.priceNum != null && post.priceNum <= max))
+      && !(hideNoise && !savedOnly && isNoise(post))
+      && !muted.some(word => text.includes(word))
+      && (!needle || text.includes(needle));
+  });
+  // 출처를 하나만 골랐을 때는 묶을 것이 없다.
+  if ($("mergeDup").checked && !selectedSource) shown = mergeDuplicates(shown); else shown.forEach(post => { post.also = []; });
+  const extra = [min != null || max != null, savedOnly, mutes.length > 0].filter(Boolean).length;
+  $("moreCount").textContent = extra ? `${extra}개 적용 중` : "가격 · 찜 · 제외 키워드";
+  $("savedCount").textContent = saved.length ? `(${saved.length})` : "";
+  writeUrl();
   // 추천순·조회순은 그 값이 큰 글부터. 값이 없는 글(그 사이트 목록에 없는 경우)은 뒤로 보낸다. 최신순은 읽어 온 순서 그대로다.
   if (sortBy !== "new") shown.sort((a, b) => (b[sortBy] ?? -1) - (a[sortBy] ?? -1));
 
   if (!shown.length) {
-    $("list").innerHTML = `<div class="empty">${loadError ? "지금은 글을 보여줄 수 없습니다." : posts.length ? "조건에 맞는 글이 없습니다." : "아직 모은 글이 없습니다."}</div>`;
+    $("list").innerHTML = `<div class="empty">${loadError ? "지금은 글을 보여줄 수 없습니다." : posts.length ? (savedOnly && !saved.length ? "찜한 글이 없습니다. 글 오른쪽의 ☆를 눌러 찜해 보세요." : `조건에 맞는 글이 없습니다. <button type="button" class="reset" id="resetFilters">조건 모두 지우기</button>`) : "아직 모은 글이 없습니다."}</div>`;
     return;
   }
-  $("list").innerHTML = shown.map(post => {
+  const total = shown.length;
+  $("list").innerHTML = shown.slice(0, shownLimit).map(post => {
     const hits = hitKeywords(post);
     const url = /^https:\/\//.test(post.url) ? post.url : "#";
     const facts = [
       `<time datetime="${escapeHtml(post.posted_at)}">${dateTime(post.posted_at)}</time>`,
       timeAgo(post.posted_at),
-      post.category && escapeHtml(post.category),
+      escapeHtml(post.cat),
       post.views != null && `조회 <b>${count(post.views)}</b>`,
       post.likes != null && `추천 <b>${count(post.likes)}</b>`,
       hits.length && `키워드 <b>${escapeHtml(hits.join(", "))}</b>`,
+      post.also.length && `<b>${post.also.length + 1}곳</b>에 올라옴`,
     ].filter(Boolean).map(fact => `<span>${fact}</span>`);
-    return `<a class="deal${hits.length ? " hit" : ""}${post.ended ? " ended" : ""}" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">
-      <span class="tags">${sourceMark(post.source)}${mallTag(post.mallInfo)}${post.ended ? `<span class="badge ended">종료</span>` : ""}${isNew(post) ? `<span class="badge new">새 글</span>` : ""}</span>
-      <span class="title">${escapeHtml(post.title)}</span>
+    const on = isSaved(post.id);
+    const also = post.also.length ? `<span class="also">${post.also.map(other => sourceMark(other.source)).join("")}</span>` : "";
+    return `<div class="deal${hits.length ? " hit" : ""}${post.ended ? " ended" : ""}">
+      <span class="tags">${sourceMark(post.source)}${also}${mallTag(post.mallInfo)}${post.ended ? `<span class="badge ended">종료</span>` : ""}${isNew(post) ? `<span class="badge new">새 글</span>` : ""}
+        <button type="button" class="star" data-save="${escapeHtml(post.id)}" aria-pressed="${on}" aria-label="${on ? "찜 풀기" : "찜하기"}" title="${on ? "찜 풀기" : "찜하기"}">${on ? "★" : "☆"}</button></span>
+      <a class="title" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(post.title)}</a>
       <span class="price">${escapeHtml(post.price || "")}${post.shipping ? `<small>${escapeHtml(post.shipping)}</small>` : ""}</span>
       <span class="meta">${facts.join(`<span aria-hidden="true">·</span>`)}</span>
-    </a>`;
-  }).join("");
+    </div>`;
+  }).join("") + (total > shownLimit ? `<button type="button" class="more-btn" id="showMore">더 보기 (${count(total - shownLimit)}개 남음)</button>` : "");
 }
 
 /* ── 키워드 알림 ─────────────────────────────────────────────────────────── */
@@ -546,23 +754,60 @@ $("sources").addEventListener("click", event => {
   const chip = event.target.closest("[data-source]");
   if (!chip) return;
   selectedSource = chip.dataset.source || null;
-  render();
+  rerender();
   document.querySelector("#sources .chip[aria-pressed=true]")?.focus({ preventScroll: true });
 });
 $("malls").addEventListener("click", event => {
   const chip = event.target.closest("[data-mall]");
   if (!chip) return;
   selectedMall = chip.dataset.mall || null;
-  render();
+  rerender();
   document.querySelector("#malls .chip[aria-pressed=true]")?.focus({ preventScroll: true });
 });
-$("hideEnded").addEventListener("change", render);
+$("cats").addEventListener("click", event => {
+  const chip = event.target.closest("[data-cat]");
+  if (!chip) return;
+  selectedCat = chip.dataset.cat || null;
+  rerender();
+  document.querySelector("#cats .chip[aria-pressed=true]")?.focus({ preventScroll: true });
+});
+// 조건이 바뀌면 처음 쪽부터 다시 보여준다.
+function rerender() { shownLimit = PAGE_SIZE; render(); }
+["hideEnded", "savedOnly", "hideNoise", "mergeDup"].forEach(id => $(id).addEventListener("change", rerender));
+["priceMin", "priceMax"].forEach(id => $(id).addEventListener("input", rerender));
+$("list").addEventListener("click", event => {
+  const star = event.target.closest("[data-save]");
+  if (star) { const id = star.dataset.save; toggleSaved(/^\d+$/.test(id) ? +id : id); return; }
+  if (event.target.closest("#showMore")) { shownLimit += PAGE_SIZE; render(); return; }
+  if (event.target.closest("#resetFilters")) {
+    selectedSource = selectedCat = selectedMall = null; searchText = ""; $("search").value = "";
+    ["priceMin", "priceMax"].forEach(id => { $(id).value = ""; });
+    ["hideEnded", "savedOnly"].forEach(id => { $(id).checked = false; });
+    rerender();
+  }
+});
+function renderMutes() {
+  $("mutes").innerHTML = mutes.map(word =>
+    `<span class="keyword mute">${escapeHtml(word)}<button type="button" data-mute="${escapeHtml(word)}" aria-label="${escapeHtml(word)} 지우기">×</button></span>`).join("");
+}
+function setMutes(next) { mutes = next; localStorage.setItem(MUTES_KEY, JSON.stringify(mutes)); renderMutes(); rerender(); }
+$("muteForm").addEventListener("submit", event => {
+  event.preventDefault();
+  const word = $("muteInput").value.trim();
+  if (!word) return;
+  $("muteInput").value = "";
+  if (!mutes.some(m => squash(m) === squash(word))) setMutes([...mutes, word]);
+});
+$("mutes").addEventListener("click", event => {
+  const button = event.target.closest("[data-mute]");
+  if (button) setMutes(mutes.filter(m => m !== button.dataset.mute));
+});
 $("sort").addEventListener("click", event => {
   const button = event.target.closest("[data-sort]");
   if (!button) return;
   sortBy = button.dataset.sort;
   document.querySelectorAll("#sort button").forEach(b => b.setAttribute("aria-pressed", String(b === button)));
-  render();
+  rerender();
 });
 // 로고 파일을 못 읽으면 머리글자 아이콘으로 바꾼다. (error 이벤트는 위로 올라오지 않아 캡처 단계에서 받는다)
 $("list").addEventListener("error", event => {
@@ -573,7 +818,7 @@ $("list").addEventListener("error", event => {
   glyph.textContent = img.dataset.glyph;
   img.replaceWith(glyph);
 }, true);
-$("search").addEventListener("input", event => { searchText = event.target.value; render(); });
+$("search").addEventListener("input", event => { searchText = event.target.value; rerender(); });
 $("pushToggle").addEventListener("click", toggleNotify);
 $("keywordForm").addEventListener("submit", event => {
   event.preventDefault();
@@ -587,6 +832,8 @@ $("keywords").addEventListener("click", event => {
   if (button) setKeywords(keywords.filter(k => k !== button.dataset.keyword));
 });
 
+readUrl();
+renderMutes();
 load();
 renderAlerts();
 navigator.serviceWorker?.register("sw.js").catch(() => {});
