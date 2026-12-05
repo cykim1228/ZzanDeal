@@ -6,6 +6,12 @@
 <title>짠딜 — 핫딜 모아 보기</title>
 <meta name="robots" content="noindex, nofollow">
 <meta name="description" content="핫딜 게시판에 올라온 새 글을 한곳에서 봅니다.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="짠딜">
+<meta property="og:title" content="짠딜 — 핫딜 모아 보기">
+<meta property="og:description" content="핫딜 게시판에 올라온 새 글을 한곳에서 봅니다.">
+<meta property="og:url" content="https://zzanzzan.vercel.app/zzandeal/">
+<meta property="og:image" content="https://zzanzzan.vercel.app/zzandeal/icon-512.png">
 <meta name="theme-color" content="#1e8f5c">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="favicon.ico" sizes="any">
@@ -66,7 +72,7 @@
   h1 { font-size: 32px; line-height: 1.25; margin: 22px 0 8px; letter-spacing: -.03em; font-weight: 400; }
   h1 em { font-style: normal; font-weight: 700; color: var(--color-accent); }
   .lede { color: var(--color-text-secondary); font-size: 14.5px; }
-  .status { margin-top: 14px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; color: var(--color-text-secondary); font-size: 13px; }
+  .status { margin-top: 14px; display: flex; align-items: baseline; gap: 8px; color: var(--color-text-secondary); font-size: 13px; }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--color-success); flex: none; }
   .dot.bad { background: var(--color-error); }
   .status .fail { color: var(--color-text-error); }
@@ -75,7 +81,9 @@
   .filters { position: sticky; top: 0; z-index: 5; background: color-mix(in srgb, var(--color-background-body) 86%, transparent);
              backdrop-filter: blur(12px); padding: 12px 0; border-top: 1px solid var(--color-border); border-bottom: 1px solid var(--color-border); }
   .filter-row { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; }
-  .chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 2px; margin: -2px; }
+  .chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 2px 28px 2px 2px; margin: -2px;
+           -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
+  @media (pointer: coarse) { .chip { min-height: 40px; } }
   .chips::-webkit-scrollbar { display: none; }
   .chip { flex: none; cursor: pointer; padding: 7px 14px; border: 1px solid var(--color-border-emphasized); border-radius: var(--radius-full);
           background: var(--color-background-card); font-size: 13px; font-weight: 600; white-space: nowrap; transition: background var(--duration-fast); }
@@ -94,9 +102,11 @@
   .search::placeholder, .keyword-form input::placeholder { color: var(--color-text-disabled); }
 
   /* 키워드 알림 */
-  .alerts { margin: 16px 0 0; padding: 12px 14px 12px 20px; background: var(--color-background-card); border-radius: 1.25rem; box-shadow: var(--shadow-low); }
+  .alerts-box { position: relative; margin: 16px 0 0; }
+  .alerts-box > .toggle { position: absolute; top: 12px; right: 14px; }
+  .alerts { margin: 0; padding: 12px 14px 12px 20px; background: var(--color-background-card); border-radius: 1.25rem; box-shadow: var(--shadow-low); }
   .alerts[open] { padding-bottom: 18px; }
-  .alerts-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; cursor: pointer; list-style: none; border-radius: var(--radius-element); }
+  .alerts-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 36px; padding-right: 110px; cursor: pointer; list-style: none; border-radius: var(--radius-element); }
   .alerts-head::-webkit-details-marker { display: none; }
   .alerts-head h2 { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -.01em; display: flex; align-items: center; gap: 8px; }
   .alerts-head h2::before { content: ""; width: 7px; height: 7px; border-right: 2px solid var(--color-text-secondary); border-bottom: 2px solid var(--color-text-secondary);
@@ -225,10 +235,10 @@
 
 <main class="wrap">
   <!-- 접어 둔다. 이 화면의 주인공은 글 목록이라, 키워드 설정이 늘 펼쳐져 있으면 목록이 그만큼 아래로 밀린다. -->
+  <div class="alerts-box">
   <details class="alerts">
     <summary class="alerts-head">
       <h2 id="alertsTitle">키워드 알림 <small id="alertsCount"></small></h2>
-      <button type="button" class="toggle" id="pushToggle" aria-pressed="false">알림 켜기</button>
     </summary>
     <p id="alertsHint"></p>
     <div class="keywords" id="keywords"></div>
@@ -237,6 +247,8 @@
       <button type="submit">추가</button>
     </form>
   </details>
+  <button type="button" class="toggle" id="pushToggle" aria-pressed="false">알림 켜기</button>
+  </div>
 
   <section class="list" id="list" aria-label="핫딜 목록"></section>
 </main>
@@ -307,7 +319,7 @@ async function load() {
       api(`posts?select=id,source,title,url,mall,price,shipping,category,posted_at,views,likes,ended&order=posted_at.desc,id.desc&limit=${LIST_LIMIT}`),
       api("runs?select=started_at,finished_at,result&id=eq.1"),
     ]);
-    posts = rows; lastRun = runs[0] || null; loadError = "";
+    posts = rows.filter(post => !/블라인드 처리된 글/.test(post.title || "")); lastRun = runs[0] || null; loadError = "";
     render();
     notifyNewPosts();
     return;
@@ -391,14 +403,14 @@ function renderStatus() {
     return;
   }
   if (!lastRun?.finished_at) {
-    $("status").innerHTML = `<span class="dot bad"></span>아직 한 번도 수집하지 않았습니다.`;
+    $("status").innerHTML = `<span class="dot bad"></span><span>아직 한 번도 수집하지 않았습니다.</span>`;
     return;
   }
   const stale = Date.now() - new Date(lastRun.finished_at) > STALE_MINUTES * 60000;
   const failed = Object.entries(lastRun.result?.sources || {}).filter(([, value]) => value.error).map(([key]) => SOURCE_NAMES[key] || key);
-  $("status").innerHTML = `<span class="dot${stale || failed.length ? " bad" : ""}"></span><span>${dateTime(lastRun.finished_at)}에 가져옴 (${timeAgo(lastRun.finished_at)}) · 조회수와 추천수는 이때 기준</span>`
+  $("status").innerHTML = `<span class="dot${stale || failed.length ? " bad" : ""}"></span><span>${dateTime(lastRun.finished_at)}에 가져옴 (${timeAgo(lastRun.finished_at)}) · 조회수와 추천수는 이때 기준`
     + (stale ? ` <span class="fail">· 수집이 멈춘 것 같습니다</span>` : "")
-    + (failed.length ? ` <span class="fail">· 가져오지 못한 곳: ${escapeHtml(failed.join(", "))}</span>` : "");
+    + (failed.length ? ` <span class="fail">· 가져오지 못한 곳: ${escapeHtml(failed.join(", "))}</span>` : "") + `</span>`;
 }
 
 function render() {
@@ -412,7 +424,15 @@ function render() {
 
   // 쇼핑몰 고르기: 글이 MALL_CHIP_MIN개 이상인 쇼핑몰만 많은 순서로 보여준다. 고른 쇼핑몰은 글이 줄어도 남겨 둔다.
   const mallCounts = new Map();
-  posts.forEach(post => { if (post.mallInfo) mallCounts.set(post.mallInfo.name, (mallCounts.get(post.mallInfo.name) || 0) + 1); });
+  let mallKnown = false;
+  posts.forEach(post => {
+    if (!post.mallInfo) return;
+    if (post.mallInfo.name === selectedMall) mallKnown = true;
+    if (selectedSource && post.source !== selectedSource) return;
+    mallCounts.set(post.mallInfo.name, (mallCounts.get(post.mallInfo.name) || 0) + 1);
+  });
+  // 고른 쇼핑몰이 이 출처에는 없어도 칩은 남긴다(0으로). 사라지면 무엇을 걸었는지 모르게 된다.
+  if (selectedMall && mallKnown && !mallCounts.has(selectedMall)) mallCounts.set(selectedMall, 0);
   const mallNames = [...mallCounts].filter(([name, n]) => n >= MALL_CHIP_MIN || name === selectedMall).sort((a, b) => b[1] - a[1]).map(([name]) => name);
   if (selectedMall && !mallCounts.has(selectedMall)) selectedMall = null;
   $("malls").innerHTML = mallNames.length ? `<button type="button" class="chip" data-mall="" aria-pressed="${!selectedMall}">모든 쇼핑몰</button>`
