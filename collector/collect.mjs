@@ -1,6 +1,6 @@
 /**
  * 짠딜 수집기. 핫딜 게시판의 최신 글을 읽어 Supabase(zzandeal 스키마의 posts)에 넣는다.
- * 집 안의 기기(NAS 등)에서 1시간마다 실행한다. 클라우드 서버에서 보내는 요청은 이 사이트들이 받아주지 않는다.
+ * 집 안의 기기(NAS 등)에서 30분마다 실행한다. 클라우드 서버에서 보내는 요청은 이 사이트들이 받아주지 않는다.
  *
  *   node collector/collect.mjs             # 읽어서 DB에 넣는다
  *   node collector/collect.mjs --dry-run   # 읽기만 하고 무엇을 읽었는지 보여 준다 (DB·.env 없이 실행 가능)
