@@ -227,12 +227,14 @@ const LIST_LIMIT = 300;            // 한 번에 읽어 오는 글 수
 const REFRESH_MS = 10 * 60 * 1000; // 화면이 새 글을 다시 읽는 주기. 수집이 1시간마다라 자주 읽을 필요가 없다
 const STALE_MINUTES = 130;         // 마지막 수집이 이보다 오래됐으면(1시간 주기로 두 번 넘게 빠짐) 수집이 멈춘 것으로 본다
 const MALL_CHIP_MIN = 2;            // 쇼핑몰 고르기에 올리는 최소 글 수
+const NOTIFY_KEY = "zzandeal.notify";  // 이 브라우저에서 알림을 켰는지
+const NOTIFY_MAX = 5;               // 한 번 새로 읽을 때 띄우는 알림 수의 상한
 const KEYWORDS_KEY = "zzandeal.keywords";
 
 let posts = [], lastRun = null, loadError = "";
 let selectedSource = null, selectedMall = null, searchText = "";
 let keywords = JSON.parse(localStorage.getItem(KEYWORDS_KEY) || "[]");
-let subscription = null;           // 이 브라우저의 푸시 구독. 없으면 알림이 꺼진 상태다.
+let notifiedIds = null;            // 알림 여부를 이미 따져 본 글. 처음 읽기 전에는 null
 let seenIds = null;                // 화면을 연 뒤 새로 들어온 글에 '새 글' 표시를 붙이기 위한 기록
 
 const escapeHtml = text => String(text ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
@@ -253,7 +255,6 @@ async function api(path, { method = "GET", body } = {}) {
   if (!response.ok) throw new Error(data?.message || `요청 실패 (${response.status})`);
   return data;
 }
-const rpc = (name, args) => api(`rpc/${name}`, { method: "POST", body: args });
 
 async function load() {
   try {
@@ -262,6 +263,9 @@ async function load() {
       api("runs?select=started_at,finished_at,result&id=eq.1"),
     ]);
     posts = rows; lastRun = runs[0] || null; loadError = "";
+    render();
+    notifyNewPosts();
+    return;
   } catch (error) {
     loadError = error.message;
   }
@@ -405,88 +409,67 @@ function render() {
 }
 
 /* ── 키워드 알림 ─────────────────────────────────────────────────────────── */
+// 화면을 띄워 둔 동안, 새로 들어온 글이 키워드에 맞으면 브라우저 알림을 띄운다(윈도우에서는 화면 오른쪽 아래).
+// 서버는 관여하지 않는다. 키워드와 알림 켬/끔은 이 브라우저에만 저장한다.
 
-const pushSupported = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+const notifySupported = "Notification" in window;
+const notifyOn = () => notifySupported && Notification.permission === "granted" && localStorage.getItem(NOTIFY_KEY) === "1";
 
 function renderAlerts(message = "", isWarning = false) {
   $("keywords").innerHTML = keywords.map(keyword =>
     `<span class="keyword">${escapeHtml(keyword)}<button type="button" data-keyword="${escapeHtml(keyword)}" aria-label="${escapeHtml(keyword)} 지우기">×</button></span>`).join("");
   const toggle = $("pushToggle");
-  toggle.setAttribute("aria-pressed", String(!!subscription));
-  toggle.textContent = subscription ? "알림 켜짐" : "알림 켜기";
-  toggle.disabled = !pushSupported || !CONFIG.vapidPublicKey;
+  toggle.setAttribute("aria-pressed", String(notifyOn()));
+  toggle.textContent = notifyOn() ? "알림 켜짐" : "알림 켜기";
+  toggle.disabled = !notifySupported;
 
   const hint = $("alertsHint");
   hint.classList.toggle("warn", isWarning);
   if (message) hint.textContent = message;
-  else if (!pushSupported) hint.textContent = "이 브라우저는 푸시 알림을 지원하지 않습니다. 아이폰은 홈 화면에 추가한 뒤 열어야 합니다. 키워드에 맞는 글은 목록에서 색으로 표시됩니다.";
-  else if (!CONFIG.vapidPublicKey) hint.textContent = "알림 설정(VAPID 키)이 아직 끝나지 않았습니다. 키워드에 맞는 글은 목록에서 색으로 표시됩니다.";
-  else if (subscription) hint.textContent = "새 글 제목이나 쇼핑몰 이름에 키워드가 들어 있으면 이 기기로 알림을 보냅니다.";
-  else hint.textContent = "알림을 켜면 새 글 제목이나 쇼핑몰 이름에 키워드가 들어 있을 때 이 기기로 알려 줍니다. 켜지 않아도 목록에서는 색으로 표시됩니다.";
+  else if (!notifySupported) hint.textContent = "이 브라우저는 알림을 지원하지 않습니다. 키워드에 맞는 글은 목록에서 색으로 표시됩니다.";
+  else if (notifyOn()) hint.textContent = "이 화면을 띄워 둔 동안, 새 글 제목이나 쇼핑몰 이름에 키워드가 들어 있으면 알림을 띄웁니다. 탭을 닫으면 알림이 오지 않습니다.";
+  else hint.textContent = "알림을 켜면 이 화면을 띄워 둔 동안 키워드에 맞는 새 글을 알려 줍니다. 켜지 않아도 목록에서는 색으로 표시됩니다.";
 }
 
-const base64UrlToBytes = text => Uint8Array.from(atob(text.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(text.length / 4) * 4, "=")), ch => ch.charCodeAt(0));
-
-// 이 기기의 구독과 키워드를 서버에 저장한다. 서버가 다듬은 키워드(공백·중복 제거)를 돌려준다.
-async function saveSubscription() {
-  const { endpoint, keys } = subscription.toJSON();
-  keywords = await rpc("save_subscription", { p_endpoint: endpoint, p_p256dh: keys.p256dh, p_auth: keys.auth, p_keywords: keywords });
-  localStorage.setItem(KEYWORDS_KEY, JSON.stringify(keywords));
-}
-
-async function setKeywords(next) {
+function setKeywords(next) {
   keywords = next;
   localStorage.setItem(KEYWORDS_KEY, JSON.stringify(keywords));
-  let message = "", failed = false;
-  if (subscription) {
-    try { await saveSubscription(); } catch (error) { message = `키워드를 저장하지 못했습니다: ${error.message}`; failed = true; }
-  }
-  renderAlerts(message, failed);
+  renderAlerts();
   render();
 }
 
-async function initAlerts() {
-  renderAlerts();
-  if (!pushSupported || !CONFIG.vapidPublicKey) return;
-  try {
-    const registration = await navigator.serviceWorker.register("sw.js");
-    subscription = await registration.pushManager.getSubscription();
-    if (subscription) {
-      // 서버에 저장된 키워드가 기준이다. 서버에 이 기기가 없으면(지워졌으면) 다시 등록한다.
-      const saved = await rpc("get_keywords", { p_endpoint: subscription.endpoint });
-      if (saved) { keywords = saved; localStorage.setItem(KEYWORDS_KEY, JSON.stringify(keywords)); }
-      else await saveSubscription();
-    }
-    renderAlerts();
-    render();
-  } catch (error) {
-    renderAlerts(`알림 상태를 확인하지 못했습니다: ${error.message}`, true);
+async function toggleNotify() {
+  if (notifyOn()) {
+    localStorage.removeItem(NOTIFY_KEY);
+    return renderAlerts("알림을 껐습니다.");
   }
+  if (await Notification.requestPermission() !== "granted") {
+    return renderAlerts("브라우저에서 알림이 차단돼 있습니다. 주소창의 사이트 설정에서 알림을 허용해 주세요.", true);
+  }
+  localStorage.setItem(NOTIFY_KEY, "1");
+  renderAlerts();
 }
 
-async function togglePush() {
-  const toggle = $("pushToggle");
-  toggle.disabled = true;
-  try {
-    const registration = await navigator.serviceWorker.ready;
-    if (subscription) {
-      await rpc("delete_subscription", { p_endpoint: subscription.endpoint });
-      await subscription.unsubscribe();
-      subscription = null;
-      renderAlerts("알림을 껐습니다.");
-    } else {
-      if (await Notification.requestPermission() !== "granted") {
-        renderAlerts("브라우저에서 알림이 차단돼 있습니다. 주소창의 사이트 설정에서 알림을 허용해 주세요.", true);
-        return;
-      }
-      subscription = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: base64UrlToBytes(CONFIG.vapidPublicKey) });
-      try { await saveSubscription(); }
-      catch (error) { await subscription.unsubscribe(); subscription = null; throw error; }
-      renderAlerts();
-    }
-  } catch (error) {
-    renderAlerts(`알림 설정에 실패했습니다: ${error.message}`, true);
-  }
+// 알림 하나를 띄운다. 서비스 워커로 띄우면 알림을 눌렀을 때 원글이 열린다(sw.js). 서비스 워커가 없으면 페이지가 직접 띄운다.
+async function showNotice(post, hits) {
+  const title = `짠딜 · ${hits.join(", ")}`;
+  const options = {
+    body: [post.mallInfo && `[${post.mallInfo.name}]`, post.title, post.price].filter(Boolean).join(" "),
+    tag: `zzandeal-${post.id}`, icon: "icon-192.png", data: { url: post.url },
+  };
+  const registration = await navigator.serviceWorker?.getRegistration();
+  if (registration) return registration.showNotification(title, options);
+  const notice = new Notification(title, options);
+  notice.onclick = () => { if (/^https:\/\//.test(post.url)) window.open(post.url, "_blank", "noopener"); notice.close(); };
+}
+
+// 글을 새로 읽을 때마다 부른다. 처음 읽은 글은 기준으로만 삼고, 그 뒤에 새로 들어온 글 가운데 키워드에 맞는 것을 알린다.
+function notifyNewPosts() {
+  const fresh = notifiedIds ? posts.filter(post => !notifiedIds.has(post.id)) : [];
+  notifiedIds = new Set([...(notifiedIds || []), ...posts.map(post => post.id)]);
+  if (!notifyOn()) return;
+  fresh.filter(post => !post.ended).map(post => ({ post, hits: hitKeywords(post) })).filter(item => item.hits.length)
+    .slice(0, NOTIFY_MAX).forEach(({ post, hits }) => showNotice(post, hits).catch(() => {}));
 }
 
 /* ── 이벤트 ──────────────────────────────────────────────────────────────── */
@@ -516,7 +499,7 @@ $("list").addEventListener("error", event => {
   img.replaceWith(glyph);
 }, true);
 $("search").addEventListener("input", event => { searchText = event.target.value; render(); });
-$("pushToggle").addEventListener("click", togglePush);
+$("pushToggle").addEventListener("click", toggleNotify);
 $("keywordForm").addEventListener("submit", event => {
   event.preventDefault();
   const keyword = $("keywordInput").value.trim();
@@ -530,8 +513,10 @@ $("keywords").addEventListener("click", event => {
 });
 
 load();
-initAlerts();
-setInterval(() => { if (!document.hidden) load(); }, REFRESH_MS);
+renderAlerts();
+navigator.serviceWorker?.register("sw.js").catch(() => {});
+// 탭이 가려져 있어도 계속 읽는다. 다른 창을 보는 동안에도 알림을 띄워야 하기 때문이다.
+setInterval(load, REFRESH_MS);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
 </script>
 </body>

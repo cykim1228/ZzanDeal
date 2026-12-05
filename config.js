@@ -5,6 +5,4 @@ window.ZZANDEAL_CONFIG = {
   // 브라우저용 공개 키(publishable key). 미픽 화면에 들어 있는 것과 같은 키다.
   supabaseKey: "sb_publishable_f0txHqok5b-fmv9JAiCrVw_9T0sHwnC",
   schema: "zzandeal",
-  // 푸시 알림용 VAPID 공개 키. README의 '알림 설정'대로 만든 뒤 여기에 붙여 넣는다. 비어 있으면 알림 버튼이 꺼진다.
-  vapidPublicKey: "",
 };

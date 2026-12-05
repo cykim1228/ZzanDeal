@@ -7,7 +7,7 @@
 --
 -- 실행한 뒤 대시보드에서 한 가지를 직접 해야 한다:
 --   Project Settings → Data API → Exposed schemas 에 zzandeal 을 추가
--- 그래야 화면(index.html)이 이 스키마를 읽을 수 있다.
+-- 그래야 화면(index.html)과 수집기(collector/)가 이 스키마를 읽고 쓸 수 있다.
 
 create schema if not exists zzandeal;
 
@@ -49,60 +49,6 @@ drop policy if exists "누구나 읽기" on zzandeal.posts;
 create policy "누구나 읽기" on zzandeal.posts for select to anon, authenticated using (true);
 grant select on zzandeal.posts to anon, authenticated;
 
--- ── 푸시 구독과 키워드 ─────────────────────────────────────────────────────
--- 브라우저(기기)마다 한 줄. endpoint 가 그 기기의 비밀 주소 노릇을 하므로 표는 밖에서 직접 읽거나 쓸 수 없게 막고,
--- 아래 함수로만 다룬다. 함수는 endpoint 를 아는 쪽(그 브라우저)만 자기 줄을 읽고 고칠 수 있게 한다.
-create table if not exists zzandeal.subscriptions (
-  endpoint   text primary key,
-  p256dh     text not null,
-  auth       text not null,
-  keywords   text[] not null default '{}',
-  created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
-);
-alter table zzandeal.subscriptions enable row level security;
-
-create or replace function zzandeal.save_subscription(p_endpoint text, p_p256dh text, p_auth text, p_keywords text[])
-returns text[] language plpgsql security definer set search_path = zzandeal as $$
-declare
-  cleaned text[];
-begin
-  if p_endpoint !~ '^https://' or length(p_endpoint) > 1000 or length(p_p256dh) > 200 or length(p_auth) > 100 then
-    raise exception '구독 정보가 올바르지 않습니다';
-  end if;
-  -- 앞뒤 공백을 떼고, 빈 것·너무 긴 것·겹치는 것을 뺀다. 최대 30개.
-  select coalesce(array_agg(k), '{}') into cleaned from (
-    select distinct on (lower(k)) k from (select btrim(unnest(p_keywords)) as k) t
-    where k <> '' and length(k) <= 40 limit 30
-  ) u;
-  -- 나만 쓰는 서비스다. 누가 구독을 무더기로 넣어 푸시를 남용하지 못하게 기기 수를 제한한다.
-  if not exists (select 1 from subscriptions where endpoint = p_endpoint) and (select count(*) from subscriptions) >= 20 then
-    raise exception '등록할 수 있는 기기 수를 넘었습니다';
-  end if;
-  insert into subscriptions (endpoint, p256dh, auth, keywords)
-  values (p_endpoint, p_p256dh, p_auth, cleaned)
-  on conflict (endpoint) do update set p256dh = excluded.p256dh, auth = excluded.auth, keywords = excluded.keywords, updated_at = now();
-  return cleaned;
-end $$;
-
--- 등록된 기기가 아니면 null, 등록된 기기면 그 기기의 키워드.
-create or replace function zzandeal.get_keywords(p_endpoint text)
-returns text[] language sql stable security definer set search_path = zzandeal as $$
-  select keywords from subscriptions where endpoint = p_endpoint;
-$$;
-
-create or replace function zzandeal.delete_subscription(p_endpoint text)
-returns void language sql security definer set search_path = zzandeal as $$
-  delete from subscriptions where endpoint = p_endpoint;
-$$;
-
-revoke all on function zzandeal.save_subscription(text, text, text, text[]) from public;
-revoke all on function zzandeal.get_keywords(text) from public;
-revoke all on function zzandeal.delete_subscription(text) from public;
-grant execute on function zzandeal.save_subscription(text, text, text, text[]) to anon, authenticated;
-grant execute on function zzandeal.get_keywords(text) to anon, authenticated;
-grant execute on function zzandeal.delete_subscription(text) to anon, authenticated;
-
 -- ── 수집 기록 ──────────────────────────────────────────────────────────────
 -- 한 줄만 둔다. 화면이 '마지막으로 가져온 시각'과 사이트별 성공·실패를 여기서 읽는다.
 create table if not exists zzandeal.runs (
@@ -119,7 +65,7 @@ create policy "누구나 읽기" on zzandeal.runs for select to anon, authentica
 grant select on zzandeal.runs to anon, authenticated;
 
 -- 수집을 시작해도 되는지 묻는다. 마지막 시작 뒤 min_gap_seconds 가 지났을 때만 true 를 주고 시작 시각을 적는다.
--- 수집 함수의 주소는 열려 있으므로, 누가 연달아 불러도 원 사이트에 요청이 몰리지 않게 여기서 막는다.
+-- 수집기(collector/collect.mjs)를 실수로 연달아 돌려도 원 사이트에 요청이 몰리지 않게 여기서 막는다.
 create or replace function zzandeal.begin_run(min_gap_seconds int)
 returns boolean language plpgsql security definer set search_path = zzandeal as $$
 begin
@@ -130,17 +76,16 @@ end $$;
 revoke all on function zzandeal.begin_run(int) from public;
 grant execute on function zzandeal.begin_run(int) to service_role;
 
--- ── 예약 실행 ──────────────────────────────────────────────────────────────
--- 1시간마다(매시 정각) 수집 함수를 부른다. 주기를 바꾸려면 '0 * * * *' 만 고쳐 이 블록을 다시 실행한다.
-create extension if not exists pg_cron;
-create extension if not exists pg_net;
-
-select cron.schedule(
-  'zzandeal-collect',
-  '0 * * * *',
-  $$ select net.http_post(
-       url := 'https://irsdzfgizegrgjqduhxk.supabase.co/functions/v1/zzandeal-collect',
-       headers := '{"Content-Type": "application/json"}'::jsonb,
-       body := '{}'::jsonb
-     ) $$
-);
+-- ── 예전 판 정리 ───────────────────────────────────────────────────────────
+-- 처음에는 Supabase 안에서 수집(Edge Function + 예약 실행)하고 서버가 푸시 알림을 보냈다.
+-- 지금은 집 안의 기기에서 수집하고(collector/), 알림은 화면이 직접 띄운다. 예전 판을 실행한 적이 있으면 그 흔적을 지운다.
+do $$
+begin
+  if to_regclass('cron.job') is not null and exists (select 1 from cron.job where jobname = 'zzandeal-collect') then
+    perform cron.unschedule('zzandeal-collect');
+  end if;
+end $$;
+drop function if exists zzandeal.save_subscription(text, text, text, text[]);
+drop function if exists zzandeal.get_keywords(text);
+drop function if exists zzandeal.delete_subscription(text);
+drop table if exists zzandeal.subscriptions;
