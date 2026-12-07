@@ -9,7 +9,7 @@
  *   SUPABASE_URL          https://<프로젝트>.supabase.co
  *   SUPABASE_SECRET_KEY   Supabase의 secret key. 이 파일은 저장소에 올리지 않는다
  *
- * 새 글은 넣고, 이미 있는 글은 조회수·추천수·종료 여부·제목·가격만 새로 고친다.
+ * 새 글은 넣고, 이미 있는 글은 조회수·추천수·종료 여부·제목·가격만 새로 고친다. 지난 글은 지우지 않고 계속 쌓는다.
  * 한 곳을 못 읽어도 나머지는 계속하고, 결과는 runs 표에 적어 화면이 "가져오지 못한 곳"을 보여 주게 한다.
  */
 import { existsSync, readFileSync } from "node:fs";
@@ -23,8 +23,6 @@ const USER_AGENT = "ZzanDeal/1.0 (personal hot-deal reader)";
 const FETCH_TIMEOUT_MS = 15000;
 /** 이 시간 안에 다시 실행하면 건너뛴다. 실수로 연달아 돌려도 원 사이트에 요청이 몰리지 않게 한다. */
 const MIN_GAP_SECONDS = 60;
-/** 이 기간보다 오래된 글은 지운다. */
-const KEEP_DAYS = 14;
 
 const dryRun = process.argv.includes("--dry-run");
 
@@ -134,8 +132,7 @@ async function main() {
   }
 
   if (db) {
-    const oldest = new Date(now.getTime() - KEEP_DAYS * 86400000).toISOString();
-    await db(`posts?collected_at=lt.${encodeURIComponent(oldest)}`, { method: "DELETE", prefer: "return=minimal" });
+    // 지난 글은 지우지 않는다. 쌓인 글이 화면의 과거 쪽과 가격 추이의 기록이 된다.
     await db("runs?id=eq.1", { method: "PATCH", body: { finished_at: new Date().toISOString(), result: { sources } }, prefer: "return=minimal" });
   }
   // 모든 곳을 못 읽었으면 실패로 끝내 작업 스케줄러가 알아차리게 한다.

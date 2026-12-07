@@ -217,9 +217,51 @@
   .deal .title::after { content: ""; position: absolute; inset: 0; }
   .deal:has(.title:focus-visible) { outline: 2px solid var(--color-accent); outline-offset: -2px; }
   .deal .title:focus-visible { outline: none; }
-  .star { position: relative; z-index: 1; margin-left: auto; cursor: pointer; width: 32px; height: 32px; border: 0; border-radius: 50%; background: none;
+  .star { position: relative; z-index: 1; cursor: pointer; width: 32px; height: 32px; border: 0; border-radius: 50%; background: none;
           color: var(--color-text-disabled); font-size: 17px; line-height: 1; }
-  .star:hover { background: var(--color-neutral); color: var(--color-text-primary); }
+  .star:hover, .trend:hover { background: var(--color-neutral); color: var(--color-text-primary); }
+  /* 찜·가격 추이 버튼은 줄 오른쪽 끝에 모은다. 앞의 것이 남는 폭을 밀어낸다. */
+  .trend { position: relative; z-index: 1; margin-left: auto; cursor: pointer; width: 32px; height: 32px; border: 0; border-radius: 50%; background: none;
+           color: var(--color-text-disabled); display: inline-grid; place-items: center; }
+  .tags > .star:not(.trend + .star) { margin-left: auto; }
+  .pager-note { flex: 1 1 100%; text-align: center; font-size: 13px; color: var(--color-text-secondary); margin-top: 6px; }
+  /* 가격 추이 창 */
+  .trend-dialog { width: min(640px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 0; border: 0; border-radius: 1.25rem;
+                  background: var(--color-background-card); color: var(--color-text-primary); box-shadow: var(--shadow-low); }
+  .trend-dialog::backdrop { background: rgb(0 0 0 / 45%); }
+  .trend-body { padding: 20px; display: grid; gap: 14px; }
+  .trend-head { display: flex; align-items: flex-start; gap: 12px; }
+  .trend-head h2 { margin: 0; font-size: 16px; font-weight: 700; line-height: 1.4; flex: 1; overflow-wrap: anywhere; }
+  .trend-head small { display: block; font-size: 12px; font-weight: 400; color: var(--color-text-secondary); margin-bottom: 2px; }
+  .trend-close { flex: none; width: 36px; height: 36px; border: 0; border-radius: 50%; background: var(--color-neutral); color: inherit; cursor: pointer; font-size: 18px; line-height: 1; }
+  .trend-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
+  .trend-stats div { padding: 10px 12px; border-radius: var(--radius-container); background: var(--color-background-muted); }
+  .trend-stats span { display: block; font-size: 11.5px; color: var(--color-text-secondary); }
+  .trend-stats b { font-size: 16px; font-variant-numeric: tabular-nums; }
+  .trend-stats small { display: block; font-size: 11.5px; color: var(--color-text-secondary); }
+  .trend-chart { position: relative; }
+  .trend-chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+  .trend-chart .grid { stroke: var(--color-border); stroke-width: 1; }
+  .trend-chart text { fill: var(--color-text-secondary); font-size: 11px; font-variant-numeric: tabular-nums; }
+  .trend-chart .line { fill: none; stroke: var(--color-accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+  .trend-chart .dot { fill: var(--color-accent); stroke: var(--color-background-card); stroke-width: 2; }
+  .trend-chart .dot.this { fill: var(--color-text-primary); }
+  .trend-chart .hit { fill: transparent; cursor: pointer; }
+  .trend-chart .hit:focus-visible { outline: 2px solid var(--color-accent); }
+  .trend-tip { position: absolute; z-index: 1; pointer-events: none; transform: translate(-50%, calc(-100% - 12px)); padding: 6px 10px; border-radius: var(--radius-element);
+               background: var(--color-text-primary); color: var(--color-background-card); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .trend-tip b { display: block; font-size: 13px; }
+  .trend-legend { display: flex; gap: 14px; font-size: 12px; color: var(--color-text-secondary); }
+  .trend-legend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--color-accent); margin-right: 5px; }
+  .trend-legend i.this { background: var(--color-text-primary); }
+  .trend-table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+  .trend-table th { text-align: left; font-size: 11.5px; font-weight: 600; color: var(--color-text-secondary); padding: 6px 8px; border-bottom: 1px solid var(--color-border); }
+  .trend-table td { padding: 8px; border-bottom: 1px solid var(--color-border); vertical-align: top; }
+  .trend-table td:last-child, .trend-table th:last-child { text-align: right; white-space: nowrap; font-weight: 600; }
+  .trend-table td:first-child { white-space: nowrap; color: var(--color-text-secondary); }
+  .trend-table a:hover { text-decoration: underline; }
+  .trend-table tr.this td { background: color-mix(in srgb, var(--color-accent) 10%, transparent); }
+  .trend-note { font-size: 12px; color: var(--color-text-secondary); margin: 0; }
   .star[aria-pressed=true] { color: #e0a100; }
   .also { display: inline-flex; align-items: center; gap: 3px; }
   .also .src-mark { width: 20px; height: 20px; }
@@ -362,6 +404,11 @@
   <nav class="pager" id="pager" aria-label="쪽 이동"></nav>
 </main>
 
+<!-- 가격 추이: 제목이 비슷한 과거 글들의 가격을 시간 순서로 보여준다 -->
+<dialog class="trend-dialog" id="trendDialog" aria-labelledby="trendTitle">
+  <div class="trend-body" id="trendBody"></div>
+</dialog>
+
 <footer class="site-footer">
   <nav class="wrap" aria-label="짠짠 서비스">
     <p class="foot-title">짠딜은 <em>짠허브</em>의 서비스예요</p>
@@ -410,7 +457,18 @@ let mutes = readList(MUTES_KEY);
 let saved = readList(SAVED_KEY);
 let keywords = readList(KEYWORDS_KEY);
 let notifiedIds = null;            // 알림 여부를 이미 따져 본 글. 처음 읽기 전에는 null
-let seenIds = null;                // 화면을 연 뒤 새로 들어온 글에 '새 글' 표시를 붙이기 위한 기록
+const seenIds = new Set();         // 이미 본 것으로 치는 글. 여기 없는 글(자동 새로고침으로 들어온 글)에 '새 글' 표시를 붙인다
+// 글은 LIST_LIMIT개씩 끊어서 읽는다. 뒤쪽을 넘기면 그만큼 더 과거의 글을 이어서 읽어 온다.
+let fetchedCount = 0;              // 지금 조건으로 서버에서 읽은 줄 수 (다음 묶음을 어디서부터 읽을지)
+let exhausted = false;             // 더 과거의 글이 없음
+let loadingMore = false;
+let loadingFirst = true;           // 지금 조건의 첫 묶음을 읽는 중
+let autoLoads = 0;                 // 한 번의 조작으로 이어서 읽은 묶음 수
+const AUTO_LOAD_MAX = 8;           // 조건에 맞는 글을 찾아 한 번에 이어 읽는 묶음 수의 상한. 넘으면 버튼을 눌러야 더 찾는다
+const SEARCH_DELAY_MS = 350;       // 검색어를 다 칠 때까지 기다리는 시간
+const SEARCH_WORDS_MAX = 5;
+const HISTORY_LIMIT = 300;         // 가격 추이를 그릴 때 읽는 비슷한 글 수의 상한
+const HISTORY_SIMILARITY = 0.5;    // 제목이 이만큼 겹치면 같은 상품의 기록으로 본다
 
 const escapeHtml = text => String(text ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
 const squash = text => String(text ?? "").toLowerCase().replace(/\s+/g, "");
@@ -431,20 +489,74 @@ async function api(path, { method = "GET", body } = {}) {
   return data;
 }
 
+const POST_FIELDS = "id,source,title,url,mall,price,shipping,category,thumbnail,posted_at,views,likes,ended";
+const cleanRows = rows => rows.filter(post => !/블라인드 처리된 글/.test(post.title || ""));
+// 검색어를 낱말로 나눈다. 서버에 보낼 수 없는 기호는 뺀다.
+const searchWords = text => text.replace(/[*(),"\\%]/g, " ").split(/\s+/).filter(Boolean).slice(0, SEARCH_WORDS_MAX);
+// 서버에 맡기는 조건은 검색어와 정렬 둘이다. 그래야 과거 글 전체에서 찾고 전체에서 줄을 세운다. 나머지 조건은 읽어 온 글에서 화면이 거른다.
+const serverQuery = () => ({ words: searchWords(searchText), sort: sortBy });
+const queryKey = query => JSON.stringify(query);
+const isDefaultQuery = query => !query.words.length && query.sort === "new";
+function postsPath(query, offset) {
+  const q = new URLSearchParams({ select: POST_FIELDS, limit: LIST_LIMIT, offset });
+  q.set("order", query.sort === "new" ? "posted_at.desc,id.desc" : `${query.sort}.desc.nullslast,posted_at.desc,id.desc`);
+  if (query.words.length) q.set("and", `(${query.words.map(word => `or(title.ilike."*${word}*",mall.ilike."*${word}*")`).join(",")})`);
+  return `posts?${q}`;
+}
+
+// 가장 최근 글을 읽는다. 화면을 열 때와 REFRESH_MS마다 부른다. 이미 읽어 둔 더 과거의 글은 그대로 둔다.
 async function load() {
+  const query = serverQuery(), key = queryKey(query), firstTime = !posts.length;
   try {
-    const [rows, runs] = await Promise.all([
-      api(`posts?select=id,source,title,url,mall,price,shipping,category,thumbnail,posted_at,views,likes,ended&order=posted_at.desc,id.desc&limit=${LIST_LIMIT}`),
+    // 알림은 검색어·정렬과 상관없이 가장 최근 글에서 찾는다.
+    const [latest, runs, matched] = await Promise.all([
+      api(postsPath({ words: [], sort: "new" }, 0)),
       api("runs?select=started_at,finished_at,result&id=eq.1"),
+      isDefaultQuery(query) ? null : api(postsPath(query, 0)),
     ]);
-    posts = rows.filter(post => !/블라인드 처리된 글/.test(post.title || "")); lastRun = runs[0] || null; loadError = "";
-    render();
-    notifyNewPosts();
-    return;
+    lastRun = runs[0] || null; loadError = "";
+    notifyNewPosts(cleanRows(latest));
+    if (key !== queryKey(serverQuery())) return;   // 읽는 사이에 조건이 바뀌었다. 바뀐 조건의 읽기가 따로 돌고 있다
+    const rows = matched ?? latest, head = cleanRows(rows), headIds = new Set(head.map(post => post.id));
+    if (firstTime) { fetchedCount = rows.length; exhausted = rows.length < LIST_LIMIT; }
+    // 처음 읽은 글, 그리고 줄 세우는 기준이 최신순이 아닐 때 들어온 글은 새 글로 치지 않는다.
+    if (firstTime || query.sort !== "new") head.forEach(post => seenIds.add(post.id));
+    posts = [...head, ...posts.filter(post => !headIds.has(post.id))];
   } catch (error) {
     loadError = error.message;
   }
+  if (key === queryKey(serverQuery())) loadingFirst = false;
   render();
+}
+
+// 지금 조건으로 더 과거의 글 한 묶음을 이어서 읽는다.
+async function loadMore() {
+  if (loadingMore || exhausted) return;
+  const query = serverQuery(), key = queryKey(query);
+  loadingMore = true;
+  try {
+    const rows = await api(postsPath(query, fetchedCount));
+    if (key !== queryKey(serverQuery())) return;
+    fetchedCount += rows.length;
+    exhausted = rows.length < LIST_LIMIT;
+    const known = new Set(posts.map(post => post.id));
+    const older = cleanRows(rows).filter(post => !known.has(post.id));
+    older.forEach(post => seenIds.add(post.id));
+    posts = [...posts, ...older];
+    loadError = "";
+  } catch (error) {
+    loadError = error.message;
+  } finally {
+    loadingMore = false;
+  }
+  render();
+}
+
+// 검색어나 정렬이 바뀌면 읽어 둔 글을 버리고 그 조건으로 처음부터 다시 읽는다.
+function reloadForQuery() {
+  posts = []; fetchedCount = 0; exhausted = false; page = 1; autoLoads = 0; loadingFirst = true;
+  render();
+  load();
 }
 
 /* ── 화면 그리기 ─────────────────────────────────────────────────────────── */
@@ -683,9 +795,8 @@ function render() {
   $("cats").innerHTML = catNames.length ? `<button type="button" class="chip" data-cat="" aria-pressed="${!selectedCat}">모든 분류</button>`
     + catNames.map(name => `<button type="button" class="chip" data-cat="${escapeHtml(name)}" aria-pressed="${selectedCat === name}">${escapeHtml(name)}<small>${catCounts.get(name) || 0}</small></button>`).join("") : "";
 
-  // 처음 불러온 글은 모두 본 것으로 치고, 그 뒤 자동 새로고침으로 들어온 글에만 '새 글' 표시를 붙인다.
-  const isNew = seenIds ? (post => !seenIds.has(post.id)) : (() => false);
-  if (!seenIds && posts.length) seenIds = new Set(posts.map(post => post.id));
+  // 자동 새로고침으로 들어온 글에만 '새 글' 표시를 붙인다. 처음 읽은 글과 이어서 읽은 과거 글은 seenIds에 들어 있다.
+  const isNew = post => !savedOnly && !seenIds.has(post.id);
 
   const needle = squash(searchText);
   const hideEnded = $("hideEnded").checked;
@@ -709,19 +820,36 @@ function render() {
   const extra = [min != null || max != null, savedOnly, mutes.length > 0].filter(Boolean).length;
   $("moreCount").textContent = extra ? `${extra}개 적용 중` : "가격 · 찜 · 제외 키워드";
   $("savedCount").textContent = saved.length ? `(${saved.length})` : "";
-  // 조건이 바뀌거나 글이 줄어 지금 쪽이 없어졌으면 마지막 쪽으로 간다.
   const pageCount = Math.max(1, Math.ceil(shown.length / PAGE_SIZE));
-  page = Math.min(page, pageCount);
+  // 지금 쪽을 채울 글이 모자라면 더 과거의 글을 이어서 읽는다. 조건에 맞는 글이 드물면 여러 묶음을 읽게 되므로 상한을 둔다.
+  const canLoadMore = !savedOnly && !exhausted && !loadError && posts.length > 0;
+  const lacking = canLoadMore && shown.length < page * PAGE_SIZE;
+  if (lacking && !loadingMore && autoLoads < AUTO_LOAD_MAX) { autoLoads++; loadMore(); }
+  // 더 읽을 수 없는데 지금 쪽이 없으면(조건이 바뀌었거나 끝까지 읽었으면) 마지막 쪽으로 간다.
+  if (!loadingMore) page = Math.min(page, pageCount);
   writeUrl();
   // 추천순·조회순은 그 값이 큰 글부터. 값이 없는 글(그 사이트 목록에 없는 경우)은 뒤로 보낸다. 최신순은 읽어 온 순서 그대로다.
   if (sortBy !== "new") shown.sort((a, b) => (b[sortBy] ?? -1) - (a[sortBy] ?? -1));
 
-  if (!shown.length) {
-    $("list").innerHTML = `<div class="empty">${loadError ? "지금은 글을 보여줄 수 없습니다." : posts.length ? (savedOnly && !saved.length ? "찜한 글이 없습니다. 글 오른쪽의 ☆를 눌러 찜해 보세요." : `조건에 맞는 글이 없습니다. <button type="button" class="reset" id="resetFilters">조건 모두 지우기</button>`) : "아직 모은 글이 없습니다."}</div>`;
+  const waiting = loadingMore && shown.length <= (page - 1) * PAGE_SIZE;   // 보여줄 글이 아직 없고 읽는 중
+  const moreNote = !canLoadMore ? "" : loadingMore ? `<span class="pager-note">더 과거의 글을 읽는 중…</span>`
+    : lacking ? `<span class="pager-note">최근 ${count(fetchedCount)}개 글까지 찾았습니다. <button type="button" class="reset" id="searchOlder">더 과거에서 찾기</button></span>` : "";
+  if (waiting) {
+    $("list").innerHTML = `<div class="empty">더 과거의 글을 읽는 중…</div>`;
     $("pager").innerHTML = "";
     return;
   }
-  $("pager").innerHTML = pagerHtml(pageCount);
+  if (!shown.length && moreNote) {
+    $("list").innerHTML = `<div class="empty">${moreNote}</div>`;
+    $("pager").innerHTML = "";
+    return;
+  }
+  if (!shown.length) {
+    $("list").innerHTML = `<div class="empty">${loadingFirst ? "글을 불러오는 중…" : loadError ? "지금은 글을 보여줄 수 없습니다." : posts.length || searchText.trim() ? (savedOnly && !saved.length ? "찜한 글이 없습니다. 글 오른쪽의 ☆를 눌러 찜해 보세요." : `조건에 맞는 글이 없습니다. <button type="button" class="reset" id="resetFilters">조건 모두 지우기</button>`) : "아직 모은 글이 없습니다."}</div>`;
+    $("pager").innerHTML = "";
+    return;
+  }
+  $("pager").innerHTML = pagerHtml(pageCount, canLoadMore) + moreNote;
   $("list").innerHTML = shown.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).map(post => {
     const hits = hitKeywords(post);
     const url = /^https:\/\//.test(post.url) ? post.url : "#";
@@ -742,6 +870,7 @@ function render() {
     return `<div class="deal${thumb ? " has-thumb" : ""}${hits.length ? " hit" : ""}${post.ended ? " ended" : ""}">
       ${thumb}
       <span class="tags">${sourceMark(post.source)}${also}${mallTag(post.mallInfo)}${post.ended ? `<span class="badge ended">종료</span>` : ""}${isNew(post) ? `<span class="badge new">새 글</span>` : ""}
+        ${post.priceNum != null && !savedOnly ? `<button type="button" class="trend" data-trend="${escapeHtml(post.id)}" aria-label="가격 추이 보기" title="가격 추이 보기"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17l5-6 4 3 6-8"/><path d="M3 21h18"/></svg></button>` : ""}
         <button type="button" class="star" data-save="${escapeHtml(post.id)}" aria-pressed="${on}" aria-label="${on ? "찜 풀기" : "찜하기"}" title="${on ? "찜 풀기" : "찜하기"}">${on ? "★" : "☆"}</button></span>
       <a class="title" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(post.title)}</a>
       <span class="price">${escapeHtml(post.price || "")}${post.shipping ? `<small>${escapeHtml(post.shipping)}</small>` : ""}</span>
@@ -751,17 +880,19 @@ function render() {
 }
 
 // 쪽 번호. 지금 쪽 둘레로 PAGER_SPAN개만 늘어놓고, 처음·끝 쪽은 늘 보여준다.
-function pagerHtml(pageCount) {
-  if (pageCount <= 1) return "";
+// more: 더 과거의 글을 읽을 수 있음. 그때는 끝 쪽 뒤에 …을 붙이고 마지막 쪽에서도 '다음'을 열어 둔다.
+function pagerHtml(pageCount, more) {
+  if (pageCount <= 1 && !more) return "";
   const first = Math.max(1, Math.min(page - Math.floor(PAGER_SPAN / 2), pageCount - PAGER_SPAN + 1));
   const numbers = [];
   for (let n = first; n <= Math.min(pageCount, first + PAGER_SPAN - 1); n++) numbers.push(n);
   if (numbers[0] > 1) numbers.unshift(1, ...(numbers[0] > 2 ? ["…"] : []));
   if (numbers.at(-1) < pageCount) numbers.push(...(numbers.at(-1) < pageCount - 1 ? ["…"] : []), pageCount);
+  if (more) numbers.push("…");
   const button = (to, label, extra = "") => `<button type="button" data-page="${to}" ${extra}>${label}</button>`;
   return button(page - 1, "이전", `class="step" ${page === 1 ? "disabled" : ""}`) +
     numbers.map(n => n === "…" ? `<span aria-hidden="true">…</span>` : button(n, n, n === page ? `aria-current="page"` : `aria-label="${n}쪽"`)).join("") +
-    button(page + 1, "다음", `class="step" ${page === pageCount ? "disabled" : ""}`);
+    button(page + 1, "다음", `class="step" ${page >= pageCount && !more ? "disabled" : ""}`);
 }
 
 /* ── 키워드 알림 ─────────────────────────────────────────────────────────── */
@@ -821,13 +952,120 @@ async function showNotice(post, hits) {
 }
 
 // 글을 새로 읽을 때마다 부른다. 처음 읽은 글은 기준으로만 삼고, 그 뒤에 새로 들어온 글 가운데 키워드에 맞는 것을 알린다.
-function notifyNewPosts() {
-  const fresh = notifiedIds ? posts.filter(post => !notifiedIds.has(post.id)) : [];
-  notifiedIds = new Set([...(notifiedIds || []), ...posts.map(post => post.id)]);
+function notifyNewPosts(latest) {
+  const fresh = notifiedIds ? latest.filter(post => !notifiedIds.has(post.id)) : [];
+  notifiedIds = new Set([...(notifiedIds || []), ...latest.map(post => post.id)]);
   if (!notifyOn()) return;
-  fresh.filter(post => !post.ended).map(post => ({ post, hits: hitKeywords(post) })).filter(item => item.hits.length)
+  fresh.filter(post => !post.ended).map(post => ({ post: { ...post, mallInfo: mallOf(post) }, hits: hitKeywords(post) })).filter(item => item.hits.length)
     .slice(0, NOTIFY_MAX).forEach(({ post, hits }) => showNotice(post, hits).catch(() => {}));
 }
+
+/* ── 가격 추이 ───────────────────────────────────────────────────────────── */
+// 같은 상품을 따로 적어 두지는 않는다. 모아 둔 글 가운데 제목이 비슷한 글을 같은 상품의 기록으로 보고, 올라온 때마다의 가격을 잇는다.
+
+const overlap = (a, b) => { let both = 0; a.forEach(g => { if (b.has(g)) both++; }); return both / (a.size + b.size - both || 1); };
+// 제목에서 그 상품을 가장 잘 가리키는 낱말 둘(긴 것부터). 이 낱말이 든 글만 서버에서 읽어 와 비교한다.
+function titleWords(title) {
+  const words = String(title).replace(/[\[(（【][^\])）】]*[\])）】]/g, " ").split(/[^0-9a-zA-Z가-힣]+/)
+    .filter(word => word.length >= 2 && /[a-zA-Z가-힣]/.test(word));
+  return [...new Set(words)].sort((a, b) => b.length - a.length).slice(0, 2);
+}
+async function readHistory(post) {
+  const words = titleWords(post.title);
+  if (!words.length) return [post];
+  const q = new URLSearchParams({ select: POST_FIELDS, order: "posted_at.desc,id.desc", limit: HISTORY_LIMIT });
+  q.set("and", `(${words.map(word => `title.ilike."*${word}*"`).join(",")})`);
+  const mine = grams(post.title);
+  const rows = cleanRows(await api(`posts?${q}`)).map(row => ({ ...row, priceNum: priceOf(row) }))
+    .filter(row => row.id === post.id || (row.priceNum != null && row.priceNum > 0 && overlap(mine, grams(row.title)) >= HISTORY_SIMILARITY));
+  if (!rows.some(row => row.id === post.id)) rows.push(post);
+  return rows.sort((a, b) => new Date(a.posted_at) - new Date(b.posted_at));
+}
+
+const won = n => `${count(Math.round(n))}원`;
+const shortDate = iso => { const d = new Date(iso); return `${d.getFullYear() % 100}.${d.getMonth() + 1}.${d.getDate()}`; };
+const CHART = { width: 600, height: 220, left: 58, right: 14, top: 14, bottom: 26, dot: 4.5, hit: 14, gridLines: 3 };
+
+function trendChart(points, post) {
+  const { width, height, left, right, top, bottom } = CHART;
+  const times = points.map(p => +new Date(p.posted_at)), prices = points.map(p => p.priceNum);
+  const t0 = Math.min(...times), t1 = Math.max(...times);
+  // 세로축은 가장 싼 값과 비싼 값 사이를 조금 넉넉하게 잡는다. 값이 모두 같으면 위아래로 벌려 가운데에 둔다.
+  const low = Math.min(...prices), high = Math.max(...prices), pad = (high - low || high * 0.2 || 1) * 0.15;
+  const y0 = Math.max(0, low - pad), y1 = high + pad;
+  const x = t => t1 === t0 ? (left + width - right) / 2 : left + (t - t0) / (t1 - t0) * (width - left - right);
+  const y = v => top + (1 - (v - y0) / (y1 - y0)) * (height - top - bottom);
+  const grid = Array.from({ length: CHART.gridLines }, (_, i) => y0 + (y1 - y0) * i / (CHART.gridLines - 1));
+  const at = points.map((p, i) => [x(times[i]), y(p.priceNum)]);
+  return `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="가격 추이. 기록 ${points.length}건, 최저 ${won(low)}, 최고 ${won(high)}. 자세한 값은 아래 표에 있습니다.">
+    ${grid.map(v => `<line class="grid" x1="${left}" x2="${width - right}" y1="${y(v)}" y2="${y(v)}"/><text x="${left - 8}" y="${y(v) + 4}" text-anchor="end">${count(Math.round(v))}</text>`).join("")}
+    <text x="${left}" y="${height - 6}">${shortDate(points[0].posted_at)}</text>
+    ${t1 > t0 ? `<text x="${width - right}" y="${height - 6}" text-anchor="end">${shortDate(points.at(-1).posted_at)}</text>` : ""}
+    ${points.length > 1 ? `<polyline class="line" points="${at.map(([px, py]) => `${px.toFixed(1)},${py.toFixed(1)}`).join(" ")}"/>` : ""}
+    ${at.map(([px, py], i) => `<circle class="dot${points[i].id === post.id ? " this" : ""}" cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="${CHART.dot}"/>`).join("")}
+    ${at.map(([px, py], i) => `<circle class="hit" data-point="${i}" cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="${CHART.hit}" tabindex="0" aria-label="${escapeHtml(`${shortDate(points[i].posted_at)} ${SOURCE_NAMES[points[i].source] || points[i].source} ${won(points[i].priceNum)}`)}"/>`).join("")}
+  </svg><div class="trend-tip" id="trendTip" hidden></div>`;
+}
+
+let trendPoints = [];
+function renderTrend(post, points, message = "") {
+  const priced = points.filter(p => p.priceNum != null && p.priceNum > 0);
+  trendPoints = priced;
+  const head = `<div class="trend-head"><h2 id="trendTitle"><small>가격 추이</small>${escapeHtml(post.title)}</h2><button type="button" class="trend-close" id="trendClose" aria-label="닫기">×</button></div>`;
+  if (message) { $("trendBody").innerHTML = head + `<p class="trend-note">${message}</p>`; return; }
+  const others = priced.filter(p => p.id !== post.id);
+  if (!others.length) {
+    $("trendBody").innerHTML = head + `<p class="trend-note">모아 둔 글 가운데 이 상품과 제목이 비슷한 글이 아직 없습니다. 같은 상품이 다시 올라오면 여기에 가격이 이어집니다.</p>`;
+    return;
+  }
+  const prices = priced.map(p => p.priceNum), low = Math.min(...prices), average = prices.reduce((sum, v) => sum + v, 0) / prices.length;
+  const lowest = priced.find(p => p.priceNum === low);
+  const gap = post.priceNum != null && average ? (post.priceNum / average - 1) * 100 : null;
+  const gapText = gap == null ? "" : Math.abs(gap) < 0.5 ? "평균과 같음" : `평균보다 ${Math.abs(gap).toFixed(0)}% ${gap < 0 ? "쌈" : "비쌈"}`;
+  $("trendBody").innerHTML = head + `
+    <div class="trend-stats">
+      <div><span>이 글</span><b>${post.priceNum != null ? won(post.priceNum) : "-"}</b><small>${gapText}</small></div>
+      <div><span>기록 중 최저</span><b>${won(low)}</b><small>${shortDate(lowest.posted_at)}</small></div>
+      <div><span>평균</span><b>${won(average)}</b><small>기록 ${priced.length}건</small></div>
+    </div>
+    <div class="trend-chart" id="trendChart">${trendChart(priced, post)}</div>
+    <div class="trend-legend"><span><i class="this"></i>이 글</span><span><i></i>비슷한 제목의 다른 글</span></div>
+    <table class="trend-table">
+      <thead><tr><th>올라온 날</th><th>글</th><th>가격</th></tr></thead>
+      <tbody>${[...priced].reverse().map(p => `<tr class="${p.id === post.id ? "this" : ""}"><td>${shortDate(p.posted_at)}</td>
+        <td><a href="${escapeHtml(/^https:\/\//.test(p.url) ? p.url : "#")}" target="_blank" rel="noopener noreferrer">${escapeHtml(p.title)}</a><br><small>${escapeHtml(SOURCE_NAMES[p.source] || p.source)}${p.mall ? ` · ${escapeHtml(p.mall)}` : ""}${p.ended ? " · 종료" : ""}</small></td>
+        <td>${won(p.priceNum)}</td></tr>`).join("")}</tbody>
+    </table>
+    <p class="trend-note">짠딜이 모아 둔 글 가운데 제목이 비슷한 것을 같은 상품으로 본 기록입니다. 용량이나 묶음 수가 다른 글이 섞일 수 있으니 표에서 제목을 함께 확인하세요.</p>`;
+}
+
+async function openTrend(id) {
+  const post = posts.find(item => item.id === id);
+  if (!post) return;
+  renderTrend(post, [], "기록을 찾는 중…");
+  $("trendDialog").showModal();
+  try {
+    const points = await readHistory(post);
+    if ($("trendDialog").open) renderTrend(post, points);
+  } catch (error) {
+    renderTrend(post, [], `기록을 불러오지 못했습니다: ${escapeHtml(error.message)}`);
+  }
+}
+function showTrendTip(target) {
+  const tip = $("trendTip"), point = trendPoints[+target.dataset.point];
+  if (!tip || !point) return;
+  const box = $("trendChart").getBoundingClientRect(), dot = target.getBoundingClientRect();
+  tip.innerHTML = `<b>${won(point.priceNum)}</b>${shortDate(point.posted_at)} · ${escapeHtml(SOURCE_NAMES[point.source] || point.source)}${point.mall ? ` · ${escapeHtml(point.mall)}` : ""}`;
+  tip.style.left = `${dot.left + dot.width / 2 - box.left}px`;
+  tip.style.top = `${dot.top + dot.height / 2 - box.top}px`;
+  tip.hidden = false;
+}
+$("trendDialog").addEventListener("click", event => {
+  // 창 바깥(어두운 바탕)을 누르거나 닫기 버튼을 누르면 닫는다.
+  if (event.target === $("trendDialog") || event.target.closest("#trendClose")) $("trendDialog").close();
+});
+["pointerover", "focusin"].forEach(type => $("trendDialog").addEventListener(type, event => { if (event.target.matches?.(".hit")) showTrendTip(event.target); }));
+["pointerout", "focusout"].forEach(type => $("trendDialog").addEventListener(type, event => { if (event.target.matches?.(".hit") && $("trendTip")) $("trendTip").hidden = true; }));
 
 /* ── 이벤트 ──────────────────────────────────────────────────────────────── */
 
@@ -853,13 +1091,15 @@ $("cats").addEventListener("click", event => {
   document.querySelector("#cats .chip[aria-pressed=true]")?.focus({ preventScroll: true });
 });
 // 조건이 바뀌면 처음 쪽부터 다시 보여준다.
-function rerender() { page = 1; render(); }
+function rerender() { page = 1; autoLoads = 0; render(); }
 ["hideEnded", "savedOnly", "hideNoise", "mergeDup"].forEach(id => $(id).addEventListener("change", rerender));
 ["priceMin", "priceMax"].forEach(id => $(id).addEventListener("input", rerender));
 $("pager").addEventListener("click", event => {
+  if (event.target.closest("#searchOlder")) { autoLoads = 0; render(); return; }
   const button = event.target.closest("[data-page]");
   if (!button || button.disabled) return;
   page = +button.dataset.page;
+  autoLoads = 0;
   render();
   // 새 쪽의 첫 글이 보이게 목록 위로 올린다. 위에 붙어 있는 조건 막대에 가리지 않게 그 높이만큼 덜 올린다.
   const bar = document.querySelector(".filters");
@@ -869,11 +1109,15 @@ $("pager").addEventListener("click", event => {
 $("list").addEventListener("click", event => {
   const star = event.target.closest("[data-save]");
   if (star) { const id = star.dataset.save; toggleSaved(/^\d+$/.test(id) ? +id : id); return; }
+  const trend = event.target.closest("[data-trend]");
+  if (trend) { openTrend(/^\d+$/.test(trend.dataset.trend) ? +trend.dataset.trend : trend.dataset.trend); return; }
+  if (event.target.closest("#searchOlder")) { autoLoads = 0; render(); return; }
   if (event.target.closest("#resetFilters")) {
+    const hadSearch = searchText.trim() !== "";
     selectedSource = selectedCat = selectedMall = null; searchText = ""; $("search").value = "";
     ["priceMin", "priceMax"].forEach(id => { $(id).value = ""; });
     ["hideEnded", "savedOnly"].forEach(id => { $(id).checked = false; });
-    rerender();
+    if (hadSearch) reloadForQuery(); else rerender();
   }
 });
 function renderMutes() {
@@ -897,7 +1141,7 @@ $("sort").addEventListener("click", event => {
   if (!button) return;
   sortBy = button.dataset.sort;
   document.querySelectorAll("#sort button").forEach(b => b.setAttribute("aria-pressed", String(b === button)));
-  rerender();
+  reloadForQuery();
 });
 // 로고 파일을 못 읽으면 머리글자 아이콘으로 바꾼다. (error 이벤트는 위로 올라오지 않아 캡처 단계에서 받는다)
 $("list").addEventListener("error", event => {
@@ -908,7 +1152,15 @@ $("list").addEventListener("error", event => {
   glyph.textContent = img.dataset.glyph;
   img.replaceWith(glyph);
 }, true);
-$("search").addEventListener("input", event => { searchText = event.target.value; rerender(); });
+// 검색어는 다 칠 때까지 잠깐 기다렸다가 서버에서 찾는다. 낱말이 그대로면(띄어쓰기만 바뀜) 다시 읽지 않는다.
+let searchTimer = 0;
+$("search").addEventListener("input", event => {
+  const before = queryKey(serverQuery());
+  searchText = event.target.value;
+  clearTimeout(searchTimer);
+  if (queryKey(serverQuery()) === before) return rerender();
+  searchTimer = setTimeout(reloadForQuery, SEARCH_DELAY_MS);
+});
 $("pushToggle").addEventListener("click", toggleNotify);
 $("keywordForm").addEventListener("submit", event => {
   event.preventDefault();
