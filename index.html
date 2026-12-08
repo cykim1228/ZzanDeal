@@ -445,6 +445,9 @@ const NOTIFY_MAX = 5;               // 한 번 새로 읽을 때 띄우는 알�
 const KEYWORDS_KEY = "zzandeal.keywords";
 
 let posts = [], lastRun = null, loadError = "";
+const HOT_LIKES = 8;                // '핫딜' 탭에 올리는 최소 추천수
+let hotOnly = false;                // '핫딜' 탭을 골랐는지. 출처 고르기와 한 줄에 있어 둘 중 하나만 고른다
+let latestPosts = [];               // 조건 없이 읽은 최근 글. 핫딜 탭에서 출처별 글 수를 세는 데 쓴다
 let selectedSource = null, selectedMall = null, searchText = "", sortBy = "new";
 const MUTES_KEY = "zzandeal.mutes";     // 제외 키워드
 const SAVED_KEY = "zzandeal.saved";     // 찜한 글 (글이 목록에서 밀려나도 남도록 내용째 저장한다)
@@ -493,13 +496,14 @@ const POST_FIELDS = "id,source,title,url,mall,price,shipping,category,thumbnail,
 const cleanRows = rows => rows.filter(post => !/블라인드 처리된 글/.test(post.title || ""));
 // 검색어를 낱말로 나눈다. 서버에 보낼 수 없는 기호는 뺀다.
 const searchWords = text => text.replace(/[*(),"\\%]/g, " ").split(/\s+/).filter(Boolean).slice(0, SEARCH_WORDS_MAX);
-// 서버에 맡기는 조건은 검색어와 정렬 둘이다. 그래야 과거 글 전체에서 찾고 전체에서 줄을 세운다. 나머지 조건은 읽어 온 글에서 화면이 거른다.
-const serverQuery = () => ({ words: searchWords(searchText), sort: sortBy });
+// 서버에 맡기는 조건은 검색어·정렬·핫딜 셋이다. 그래야 과거 글 전체에서 찾고 전체에서 줄을 세운다. 나머지 조건은 읽어 온 글에서 화면이 거른다.
+const serverQuery = () => ({ words: searchWords(searchText), sort: sortBy, hot: hotOnly });
 const queryKey = query => JSON.stringify(query);
-const isDefaultQuery = query => !query.words.length && query.sort === "new";
+const isDefaultQuery = query => !query.words.length && query.sort === "new" && !query.hot;
 function postsPath(query, offset) {
   const q = new URLSearchParams({ select: POST_FIELDS, limit: LIST_LIMIT, offset });
   q.set("order", query.sort === "new" ? "posted_at.desc,id.desc" : `${query.sort}.desc.nullslast,posted_at.desc,id.desc`);
+  if (query.hot) q.set("likes", `gte.${HOT_LIKES}`);
   if (query.words.length) q.set("and", `(${query.words.map(word => `or(title.ilike."*${word}*",mall.ilike."*${word}*")`).join(",")})`);
   return `posts?${q}`;
 }
@@ -515,12 +519,13 @@ async function load() {
       isDefaultQuery(query) ? null : api(postsPath(query, 0)),
     ]);
     lastRun = runs[0] || null; loadError = "";
-    notifyNewPosts(cleanRows(latest));
+    latestPosts = cleanRows(latest);
+    notifyNewPosts(latestPosts);
     if (key !== queryKey(serverQuery())) return;   // 읽는 사이에 조건이 바뀌었다. 바뀐 조건의 읽기가 따로 돌고 있다
     const rows = matched ?? latest, head = cleanRows(rows), headIds = new Set(head.map(post => post.id));
     if (firstTime) { fetchedCount = rows.length; exhausted = rows.length < LIST_LIMIT; }
-    // 처음 읽은 글, 그리고 줄 세우는 기준이 최신순이 아닐 때 들어온 글은 새 글로 치지 않는다.
-    if (firstTime || query.sort !== "new") head.forEach(post => seenIds.add(post.id));
+    // 처음 읽은 글, 그리고 최신순이 아니거나 핫딜만 볼 때 들어온 글(추천이 늘어 올라온 옛 글)은 새 글로 치지 않는다.
+    if (firstTime || query.sort !== "new" || query.hot) head.forEach(post => seenIds.add(post.id));
     posts = [...head, ...posts.filter(post => !headIds.has(post.id))];
   } catch (error) {
     loadError = error.message;
@@ -552,7 +557,7 @@ async function loadMore() {
   render();
 }
 
-// 검색어나 정렬이 바뀌면 읽어 둔 글을 버리고 그 조건으로 처음부터 다시 읽는다.
+// 검색어·정렬·핫딜 탭이 바뀌면 읽어 둔 글을 버리고 그 조건으로 처음부터 다시 읽는다.
 function reloadForQuery() {
   posts = []; fetchedCount = 0; exhausted = false; page = 1; autoLoads = 0; loadingFirst = true;
   render();
@@ -708,6 +713,7 @@ function toggleSaved(id) {
 // 고른 조건을 주소 뒤에 붙여 둔다. 그 주소를 그대로 보내거나 즐겨찾기하면 같은 화면이 열린다.
 function writeUrl() {
   const q = new URLSearchParams();
+  if (hotOnly) q.set("hot", "1");
   if (selectedSource) q.set("src", selectedSource);
   if (selectedCat) q.set("cat", selectedCat);
   if (selectedMall) q.set("mall", selectedMall);
@@ -723,7 +729,8 @@ function writeUrl() {
 }
 function readUrl() {
   const q = new URLSearchParams(location.search);
-  selectedSource = SOURCE_NAMES[q.get("src")] ? q.get("src") : null;
+  hotOnly = q.get("hot") === "1";
+  selectedSource = !hotOnly && SOURCE_NAMES[q.get("src")] ? q.get("src") : null;
   selectedCat = q.get("cat") || null;
   selectedMall = q.get("mall") || null;
   searchText = q.get("q") || "";
@@ -767,8 +774,10 @@ function render() {
   });
 
   const counts = {};
-  posts.forEach(post => { counts[post.source] = (counts[post.source] || 0) + 1; });
-  $("sources").innerHTML = `<button type="button" class="chip" data-source="" aria-pressed="${!selectedSource}">전체<small>${posts.length}</small></button>`
+  const counted = hotOnly ? latestPosts : posts;
+  counted.forEach(post => { counts[post.source] = (counts[post.source] || 0) + 1; });
+  $("sources").innerHTML = `<button type="button" class="chip" data-source="" aria-pressed="${!selectedSource && !hotOnly}">전체<small>${counted.length}</small></button>`
+    + `<button type="button" class="chip" data-hot aria-pressed="${hotOnly}" title="추천 ${HOT_LIKES}개 이상인 글만 보기"><span aria-hidden="true">🔥</span> 핫딜</button>`
     + Object.keys(SOURCE_NAMES).map(key => `<button type="button" class="chip src src-${key}" data-source="${key}" aria-pressed="${selectedSource === key}">${sourceIcon(key)}${SOURCE_NAMES[key]}<small>${counts[key] || 0}</small></button>`).join("");
 
   // 쇼핑몰 고르기: 글이 MALL_CHIP_MIN개 이상인 쇼핑몰만 많은 순서로 보여준다. 고른 쇼핑몰은 글이 줄어도 남겨 둔다.
@@ -806,6 +815,7 @@ function render() {
   let shown = all.filter(post => {
     const text = squash(`${post.mall ?? ""} ${post.mallInfo?.name ?? ""} ${post.title}`);
     return (!selectedSource || post.source === selectedSource)
+      && (!hotOnly || (post.likes ?? 0) >= HOT_LIKES)
       && !(hideEnded && post.ended)
       && (!selectedCat || post.cat === selectedCat)
       && (!selectedMall || post.mallInfo?.name === selectedMall)
@@ -845,7 +855,7 @@ function render() {
     return;
   }
   if (!shown.length) {
-    $("list").innerHTML = `<div class="empty">${loadingFirst ? "글을 불러오는 중…" : loadError ? "지금은 글을 보여줄 수 없습니다." : posts.length || searchText.trim() ? (savedOnly && !saved.length ? "찜한 글이 없습니다. 글 오른쪽의 ☆를 눌러 찜해 보세요." : `조건에 맞는 글이 없습니다. <button type="button" class="reset" id="resetFilters">조건 모두 지우기</button>`) : "아직 모은 글이 없습니다."}</div>`;
+    $("list").innerHTML = `<div class="empty">${loadingFirst ? "글을 불러오는 중…" : loadError ? "지금은 글을 보여줄 수 없습니다." : posts.length || searchText.trim() || hotOnly ? (savedOnly && !saved.length ? "찜한 글이 없습니다. 글 오른쪽의 ☆를 눌러 찜해 보세요." : `조건에 맞는 글이 없습니다. <button type="button" class="reset" id="resetFilters">조건 모두 지우기</button>`) : "아직 모은 글이 없습니다."}</div>`;
     $("pager").innerHTML = "";
     return;
   }
@@ -1070,10 +1080,12 @@ $("trendDialog").addEventListener("click", event => {
 /* ── 이벤트 ──────────────────────────────────────────────────────────────── */
 
 $("sources").addEventListener("click", event => {
-  const chip = event.target.closest("[data-source]");
+  const chip = event.target.closest("[data-source], [data-hot]");
   if (!chip) return;
+  const wasHot = hotOnly;
+  hotOnly = chip.hasAttribute("data-hot");
   selectedSource = chip.dataset.source || null;
-  rerender();
+  if (hotOnly !== wasHot) reloadForQuery(); else rerender();
   document.querySelector("#sources .chip[aria-pressed=true]")?.focus({ preventScroll: true });
 });
 $("malls").addEventListener("click", event => {
@@ -1113,11 +1125,12 @@ $("list").addEventListener("click", event => {
   if (trend) { openTrend(/^\d+$/.test(trend.dataset.trend) ? +trend.dataset.trend : trend.dataset.trend); return; }
   if (event.target.closest("#searchOlder")) { autoLoads = 0; render(); return; }
   if (event.target.closest("#resetFilters")) {
-    const hadSearch = searchText.trim() !== "";
+    const mustReload = searchText.trim() !== "" || hotOnly;
+    hotOnly = false;
     selectedSource = selectedCat = selectedMall = null; searchText = ""; $("search").value = "";
     ["priceMin", "priceMax"].forEach(id => { $(id).value = ""; });
     ["hideEnded", "savedOnly"].forEach(id => { $(id).checked = false; });
-    if (hadSearch) reloadForQuery(); else rerender();
+    if (mustReload) reloadForQuery(); else rerender();
   }
 });
 function renderMutes() {
