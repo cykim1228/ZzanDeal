@@ -402,7 +402,7 @@
 
   <section class="list" id="list" aria-label="핫딜 목록"></section>
   <nav class="pager" id="pager" aria-label="쪽 이동"></nav>
-  <aside class="ad" data-slot="bottom" data-self="짠딜"></aside>
+  <div class="zz-spot" data-slot="bottom" data-self="짠딜"></div>
 </main>
 
 <!-- 가격 추이: 제목이 비슷한 과거 글들의 가격을 시간 순서로 보여준다 -->
@@ -425,7 +425,7 @@
   </nav>
 </footer>
 
-<script src="ads.js"></script>
+<script src="spot.js"></script>
 <script src="config.js"></script>
 <script>
 const CONFIG = window.ZZANDEAL_CONFIG;
@@ -457,7 +457,7 @@ const SAVED_MAX = 200;
 const PAGE_SIZE = 30;                   // 한 쪽에 보여주는 글 수
 const FEED_AD_AFTER = 10;               // 쪽마다 이 수만큼 글을 보여준 뒤 광고 한 칸을 넣는다
 // 목록 속 광고 칸은 한 번만 만들어 두고, 목록을 다시 그릴 때마다 제자리로 옮긴다. 새로 만들면 광고를 다시 불러온다.
-const feedAd = Object.assign(document.createElement("aside"), { className: "ad" });
+const feedAd = Object.assign(document.createElement("div"), { className: "zz-spot" });
 feedAd.dataset.slot = "feed"; feedAd.dataset.self = "짠딜";
 window.zzanAds?.fill(feedAd);
 const PAGER_SPAN = 5;                   // 쪽 번호를 한 번에 몇 개까지 늘어놓는지

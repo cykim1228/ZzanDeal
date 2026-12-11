@@ -1,5 +1,5 @@
 /*
- * 광고 칸. 짠딜·짠내항공이 같은 파일을 쓴다(모여락은 lib/ads.ts + components/AdSlot.tsx).
+ * 광고 칸. 짠딜·짠내항공이 같은 파일을 쓴다(모여락은 lib/ads.ts + components/AdSlot.tsx, components/Mascot.tsx).
  *
  * 광고는 통짜 이미지 배너다. 크기는 가장 흔한 규격을 쓴다.
  *   넓은 화면: 728×90 (리더보드)   좁은 화면(760px 미만): 320×100 (큰 모바일 배너)
@@ -13,7 +13,13 @@
  *             이미지는 짠허브 ads/house/, tools/make-house-ads.mjs 로 만든다.
  * 실제 AdSense 를 켤 때는 짠허브(zzanzzan.vercel.app)의 맨 위 주소에 ads.txt 도 올려야 한다.
  *
- * 쓰는 법: <aside class="ad" data-slot="이름" data-self="이 서비스 이름"></aside> 를 두면 이 파일이 채운다.
+ * 광고가 광고 차단기에 막히거나(이미지 요청 실패, 화면에서 숨겨짐) 불러오지 못하면,
+ * 그 자리를 같은 크기의 회색 바탕으로 바꾸고 짠짠 마스코트 소금통이 "ZZAN !" 하고 외치는 그림만 둔다(글 없음).
+ * 광고 자체를 다시 띄우려 하지는 않는다.
+ * 그래서 겉 칸과 그림에는 광고와 무관한 이름(zz-spot, zz-mascot)을 쓰고, 이 파일 이름도 spot.js 로 둔다.
+ * 그림 원본은 짠허브 mascot/zzan-shaker-blocked.svg (색 있는 마스코트는 mascot/zzan-shaker.svg).
+ *
+ * 쓰는 법: <div class="zz-spot" data-slot="이름" data-self="이 서비스 이름"></div> 를 두면 이 파일이 채운다.
  * 나중에 만든 칸은 zzanAds.fill(칸) 으로 채운다.
  */
 (function () {
@@ -43,7 +49,7 @@
 
   const style = document.createElement("style");
   style.textContent = `
-    .ad { display: flex; flex-direction: column; align-items: center; gap: 6px; margin: 20px 0; }
+    .zz-spot { display: flex; flex-direction: column; align-items: center; gap: 6px; margin: 20px 0; }
     .ad-banner { position: relative; display: block; width: 728px; max-width: 100%; aspect-ratio: 728 / 90; overflow: hidden;
                  border-radius: var(--radius-container, .75rem); box-shadow: var(--shadow-low); background: var(--color-background-muted); }
     .ad-banner img { display: block; width: 100%; height: 100%; object-fit: cover; }
@@ -57,8 +63,15 @@
       .ad-label { width: 320px; } .ad-box { width: 320px; height: 100px; }
     }
     /* 짠딜 목록 사이에 들어갈 때는 글 한 줄 자리에 */
-    .list > .ad { margin: 0; padding: 14px 20px; border-top: 1px solid var(--color-border); }
-    .list > .ad .ad-banner { box-shadow: none; }`;
+    .list > .zz-spot { margin: 0; padding: 14px 20px; border-top: 1px solid var(--color-border); }
+    .list > .zz-spot .ad-banner { box-shadow: none; }
+
+    /* 광고가 막혔을 때: 같은 크기의 회색 바탕에 소금통이 "ZZAN !" */
+    .zz-mascot { box-sizing: border-box; width: 728px; max-width: 100%; height: 90px; display: grid; place-items: center;
+                 border-radius: var(--radius-container, .75rem); background: #e4e4e4; }
+    :root[data-theme="dark"] .zz-mascot { background: #2f2f2f; }
+    .zz-mascot svg { height: 78px; width: auto; }
+    @media (max-width: 759px) { .zz-mascot { width: 320px; height: 100px; } .zz-mascot svg { height: 84px; } }`;
   document.head.appendChild(style);
 
   let scriptAdded = false;
@@ -69,6 +82,7 @@
     script.async = true;
     script.crossOrigin = "anonymous";
     script.src = `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${encodeURIComponent(ADSENSE.client)}`;
+    script.onerror = () => document.querySelectorAll(".zz-spot ins.adsbygoogle").forEach(ins => showMascot(ins.closest(".zz-spot")));
     document.head.appendChild(script);
   }
 
@@ -98,16 +112,41 @@
 
   function bannerHtml(ad, external) {
     const rel = external ? ` target="_blank" rel="sponsored noopener"` : "";
-    return `<a class="ad-banner" href="${esc(ad.href)}"${rel}>
+    return `<a class="ad-banner" href="${esc(ad.href)}" aria-label="광고: ${esc(ad.alt)}"${rel}>
       <picture><source media="(max-width: 759px)" srcset="${esc(ad.img320)}">
       <img src="${esc(ad.img728)}" alt="${esc(ad.alt)}" width="728" height="90" loading="lazy" decoding="async"></picture>
       <span class="ad-tag">광고</span></a>`;
   }
 
+  const MASCOT_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 210 90" role="img" aria-label="ZZAN!" focusable="false"><g transform="translate(6 2) scale(.72)"><g transform="rotate(14 60 66)"><path d="M38 52h44l5 46a8 8 0 0 1-8 9H41a8 8 0 0 1-8-9z" fill="#cfcfcf"/><path d="M35 80h50l2 18a8 8 0 0 1-8 9H41a8 8 0 0 1-8-9z" fill="#f2f2f2"/><path d="M36 30h48a6 6 0 0 1 6 6v16H30V36a6 6 0 0 1 6-6z" fill="#6a6a6a"/><g fill="#f2f2f2"><circle cx="48" cy="38" r="2.200"/><circle cx="60" cy="38" r="2.200"/><circle cx="72" cy="38" r="2.200"/><circle cx="54" cy="45" r="2.200"/><circle cx="66" cy="45" r="2.200"/></g><path d="M44 66h11M65 66h11" stroke="#555" stroke-width="4" stroke-linecap="round"/><circle cx="50" cy="70.500" r="2.800" fill="#555"/><circle cx="71" cy="70.500" r="2.800" fill="#555"/><ellipse cx="60" cy="81" rx="4.500" ry="3.800" fill="#555"/></g><g fill="#f2f2f2" stroke="#6a6a6a" stroke-width="2.200"><rect x="88" y="18" width="7" height="7" rx="1.500" transform="rotate(20 91 21)"/><rect x="100" y="30" width="6" height="6" rx="1.500" transform="rotate(-12 103 33)"/><rect x="96" y="8" width="5" height="5" rx="1.200"/></g></g><path d="M112 20h80a10 10 0 0 1 10 10v24a10 10 0 0 1-10 10h-74l-13 9 5-12a10 10 0 0 1-8-10V30a10 10 0 0 1 10-10z" fill="#f6f6f6" stroke="#6a6a6a" stroke-width="2.500" stroke-linejoin="round"/><text x="152" y="50" text-anchor="middle" font-family="Pretendard Variable, Pretendard, system-ui, sans-serif" font-size="22" font-weight="800" letter-spacing="1" fill="#555">ZZAN !</text></svg>';
+
+  // 광고 대신 회색 바탕에 소금통 그림만 보여준다. 글은 넣지 않는다.
+  function showMascot(slot) {
+    if (slot.dataset.mascot) return;
+    slot.dataset.mascot = "1";
+    slot.innerHTML = `<div class="zz-mascot">${MASCOT_SVG}</div>`;
+  }
+
+  // 광고가 막혔는지 살핀다: 이미지 요청이 실패했거나, 차단기가 화면에서 숨겼거나, AdSense 가 비어 있으면.
+  function watch(slot) {
+    const img = slot.querySelector(".ad-banner img");
+    if (img) img.addEventListener("error", () => showMascot(slot), { once: true });
+    const check = () => {
+      if (slot.dataset.mascot) return;
+      if (!slot.isConnected) { setTimeout(check, 2500); return; }  // 짠딜 목록 속 칸은 목록이 그려진 뒤에 붙는다
+      const ad = slot.querySelector(".ad-banner, .ad-box");
+      const ins = slot.querySelector("ins.adsbygoogle");
+      const hidden = !ad || ad.offsetHeight === 0 || getComputedStyle(ad).display === "none" || getComputedStyle(ad).visibility === "hidden";
+      const broken = img && img.complete && img.naturalWidth === 0;
+      const empty = ins && (ins.dataset.adStatus === "unfilled" || ins.offsetHeight === 0 || !ins.querySelector("iframe"));
+      if (hidden || broken || empty) showMascot(slot);
+    };
+    setTimeout(check, 2500);
+  }
+
   function fill(slot) {
     if (!slot || slot.dataset.filled) return;
     slot.dataset.filled = "1";
-    slot.setAttribute("aria-label", "광고");
 
     const list = getPool(slot.dataset.self);
     const ad = list[turn++ % list.length];
@@ -115,16 +154,18 @@
     if (unit) {
       slot.innerHTML = `<span class="ad-label">광고</span><div class="ad-box"><ins class="adsbygoogle" data-ad-client="${esc(ADSENSE.client)}" data-ad-slot="${esc(unit)}"></ins></div>`;
       loadAdSense();
-      (window.adsbygoogle = window.adsbygoogle || []).push({});
+      try { (window.adsbygoogle = window.adsbygoogle || []).push({}); } catch { /* 막혀 있으면 소금통이 나온다 */ }
+      watch(slot);
       return;
     }
 
     // 이 칸에 AdSense 단위가 없으면 짠짠 서비스 배너로 채운다.
     const shown = ad.adsense ? HOUSE.find(item => item.name !== slot.dataset.self) : ad;
     slot.innerHTML = bannerHtml(shown.external ? { ...shown, href: withSource(shown.href, slot) } : shown, shown.external);
+    watch(slot);
   }
 
   window.zzanAds = { fill };
-  const fillAll = () => document.querySelectorAll(".ad[data-slot]").forEach(fill);
+  const fillAll = () => document.querySelectorAll(".zz-spot[data-slot]").forEach(fill);
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", fillAll); else fillAll();
 })();
