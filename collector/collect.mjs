@@ -12,6 +12,8 @@
  * 새 글은 넣고, 이미 있는 글은 조회수·추천수·종료 여부·제목·가격만 새로 고친다. 지난 글은 지우지 않고 계속 쌓는다.
  * 글을 처음 넣을 때와 가격·종료 여부가 바뀔 때는 price_changes 에 한 줄씩 남긴다(가격 추이용).
  * 한 곳을 못 읽어도 나머지는 계속하고, 결과는 runs 표에 적어 화면이 "가져오지 못한 곳"을 보여 주게 한다.
+ * 출처마다 읽는 간격(everyMinutes)을 따로 둘 수 있다. 원 사이트가 요청을 거절하면(430·429·403) backoffMinutes 동안 그곳은 쉬고,
+ * 다시 읽힐 때 catchUpUrl(목록 2쪽)까지 읽어 쉬는 동안 놓친 글을 채운다. 막힌 것을 피해 가는 처리는 하지 않는다.
  */
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -52,9 +54,16 @@ async function fetchText(url) {
   return await response.text();
 }
 
-async function readSource(source, now) {
+async function readSource(source, now, catchUp = false) {
   const deals = source.parse(await fetchText(source.url), now);
   if (!deals.length) throw new Error("글을 하나도 읽지 못함 (화면 구조가 바뀌었을 수 있음)");
+  if (catchUp && source.catchUpUrl) {
+    // 놓친 글 채우기. 2쪽을 못 읽어도 1쪽 글은 그대로 넣는다.
+    try {
+      const known = new Set(deals.map((deal) => deal.source_id));
+      deals.push(...source.parse(await fetchText(source.catchUpUrl), now).filter((deal) => !known.has(deal.source_id)));
+    } catch { /* 1쪽만으로 진행 */ }
+  }
   if (source.countsUrl) {
     // 조회수·추천수·종료 여부는 덧붙이는 정보다. 목록을 못 읽어도 글은 그대로 넣는다.
     try {
@@ -130,28 +139,55 @@ async function main() {
     }
   }
 
+  // 지난 실행에서 출처마다 언제 읽었는지·실패했는지·언제까지 쉬는지. 읽는 간격과 쉬기를 여기서 이어 간다.
+  const previous = db ? (await db("runs?select=result&id=eq.1"))[0]?.result?.sources ?? {} : {};
   const sources = {};
   await Promise.all(SOURCES.map(async (source) => {
+    const before = previous[source.key] ?? {};
+    const wait = nextReadAt(source, before);
+    if (db && wait && now < wait) {
+      // 이번에는 건너뛴다. 지난 결과를 그대로 두어 화면이 실패 여부를 계속 보여 주게 한다.
+      sources[source.key] = { ...before, skipped: true };
+      return;
+    }
+    const catchUp = Boolean(before.missed);
+    const triedAt = now.toISOString();
     try {
-      const deals = await readSource(source, now);
-      sources[source.key] = { read: deals.length };
+      const deals = await readSource(source, now, catchUp);
+      sources[source.key] = { read: deals.length, triedAt, ...(catchUp && source.catchUpUrl ? { caughtUp: true } : {}) };
       if (db) Object.assign(sources[source.key], await save(db, source, deals, now));
       else console.log(`  예) [${source.key}] ${deals[0].mall ?? "-"} | ${deals[0].title} | ${deals[0].price ?? "-"} | 조회 ${deals[0].views ?? "-"} 추천 ${deals[0].likes ?? "-"}`);
     } catch (cause) {
-      sources[source.key] = { error: cause.message };
+      const refused = /응답 (430|429|403)\b/.test(cause.message);
+      sources[source.key] = {
+        error: cause.message, triedAt, missed: true,
+        ...(refused && source.backoffMinutes ? { retryAfter: new Date(+now + source.backoffMinutes * 60000).toISOString() } : {}),
+      };
     }
   }));
 
   for (const [key, value] of Object.entries(sources)) {
-    console.log(value.error ? `${key}: 실패 — ${value.error}` : `${key}: ${value.read}개 읽음${db ? `, 새 글 ${value.added}개, 가격 바뀜 ${value.changed}개` : ""}`);
+    console.log(value.skipped ? `${key}: 이번에는 건너뜀${value.retryAfter ? ` (${new Date(value.retryAfter).toLocaleTimeString("ko-KR")}까지 쉼)` : ""}`
+      : value.error ? `${key}: 실패 — ${value.error}${value.retryAfter ? ` → ${new Date(value.retryAfter).toLocaleTimeString("ko-KR")}까지 쉼` : ""}`
+      : `${key}: ${value.read}개 읽음${value.caughtUp ? " (놓친 글 채우기로 2쪽까지)" : ""}${db ? `, 새 글 ${value.added}개, 가격 바뀜 ${value.changed}개` : ""}`);
   }
 
   if (db) {
     // 지난 글은 지우지 않는다. 쌓인 글이 화면의 과거 쪽과 가격 추이의 기록이 된다.
     await db("runs?id=eq.1", { method: "PATCH", body: { finished_at: new Date().toISOString(), result: { sources } }, prefer: "return=minimal" });
   }
-  // 모든 곳을 못 읽었으면 실패로 끝내 작업 스케줄러가 알아차리게 한다.
-  if (Object.values(sources).every((value) => value.error)) process.exitCode = 1;
+  // 이번에 읽으려 한 곳을 모두 못 읽었으면 실패로 끝내 작업 스케줄러가 알아차리게 한다.
+  const tried = Object.values(sources).filter((value) => !value.skipped);
+  if (tried.length && tried.every((value) => value.error)) process.exitCode = 1;
+}
+
+// 이 출처를 다음에 읽어도 되는 시각. 거절당해 쉬는 중이면 그 끝, 읽는 간격이 있으면 지난번 시도 + 간격. 제한이 없으면 null.
+// 수집기가 30분마다 돌므로 간격에서 5분을 빼 두어, 몇 초 늦게 돈 실행이 한 번을 통째로 건너뛰지 않게 한다.
+function nextReadAt(source, before) {
+  const times = [];
+  if (before.retryAfter) times.push(new Date(before.retryAfter));
+  if (source.everyMinutes && before.triedAt) times.push(new Date(+new Date(before.triedAt) + (source.everyMinutes - 5) * 60000));
+  return times.length ? new Date(Math.max(...times)) : null;
 }
 
 main().catch((cause) => {

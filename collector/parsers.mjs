@@ -264,5 +264,8 @@ export const SOURCES = [
   { key: "ppomppu", url: "https://www.ppomppu.co.kr/rss.php?id=ppomppu", parse: parsePpomppu },
   { key: "ruliweb", url: "https://bbs.ruliweb.com/market/board/1020/rss", parse: parseRuliweb, countsUrl: RULIWEB_LIST_URL },
   { key: "quasarzone", url: "https://quasarzone.com/bbs/qb_saleinfo", parse: parseQuasarzone },
-  { key: "fmkorea", url: "https://www.fmkorea.com/hotdeal", parse: parseFmkorea },
+  // 에펨코리아는 잦은 요청을 「응답 430」으로 거절하므로 한 시간에 한 번만 읽는다(collect.mjs 의 everyMinutes).
+  // 거절당하면 잠시 쉬고(backoffMinutes), 다시 읽힐 때 2쪽까지 읽어 그사이 놓친 글을 채운다(catchUpUrl).
+  { key: "fmkorea", url: "https://www.fmkorea.com/hotdeal", parse: parseFmkorea,
+    everyMinutes: 60, backoffMinutes: 90, catchUpUrl: "https://www.fmkorea.com/index.php?mid=hotdeal&page=2" },
 ];
