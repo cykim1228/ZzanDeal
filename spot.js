@@ -3,7 +3,8 @@
  *
  * 광고는 통짜 이미지 배너다. 크기는 가장 흔한 규격을 쓴다.
  *   넓은 화면: 728×90 (리더보드)   좁은 화면(760px 미만): 320×100 (큰 모바일 배너)
- * 이미지는 선명하게 두 배 크기(1456×180, 640×200)로 받는다. 모든 배너 오른쪽 위에 「광고」 표시가 붙는다.
+ * 이미지는 선명하게 두 배 크기(1456×180, 640×200)로 받는다. 모든 배너 오른쪽 위에 「광고」 표시가 붙는다
+ * (배너 그림이 그 자리를 쓰면 광고마다 tag728: "bottom-left" 로 왼쪽 아래에 붙인다).
  *
  * 아래 셋을 한 묶음으로 모아 칸마다 무작위로 하나씩 보여준다. 한 화면의 칸끼리는 겹치지 않게 돌아가며 고른다.
  *   DIRECT  — 직접 받은 광고주 배너 중 게재 기간 안의 것. 이미지는 짠허브 ads/<광고주>/ 에 둔다.
@@ -33,6 +34,11 @@
     { name: "주상 궁합", href: "https://jusang.im/?utm_source=zzanzzan&utm_medium=banner&utm_campaign=gunghap",
       alt: "주상, 인연관 연화가 풀어 드리는 그 사람과 나의 궁합 풀이",
       img728: `${HUB}/ads/jusang/gunghap-728x90.jpg`, img320: `${HUB}/ads/jusang/gunghap-320x100.jpg` },
+    // 728×90 은 오른쪽 위에 찜하기 단추가 있어 「광고」 표시를 왼쪽 아래로 옮긴다(tag728).
+    // 출시 전이라 아직 상점 페이지가 없어 Steam 첫 화면으로 보낸다. 상점 주소가 생기면 바꾼다.
+    { name: "Oh, Sheet!", href: "https://store.steampowered.com/?utm_source=zzanzzan&utm_medium=banner&utm_campaign=ohsheet",
+      alt: "Oh, Sheet! 친구를 책상 밖으로 날려 버려! 최대 8명 온라인 종이 난투, Steam 찜하기",
+      img728: `${HUB}/ads/ohsheet/wishlist-728x90.png`, img320: `${HUB}/ads/ohsheet/wishlist-320x100.png`, tag728: "bottom-left" },
   ];
 
   const ADSENSE = {
@@ -55,12 +61,14 @@
     .ad-banner img { display: block; width: 100%; height: 100%; object-fit: cover; }
     .ad-tag { position: absolute; top: 10px; right: 14px; padding: 2px 6px; border-radius: var(--radius-full, 999px);
               background: rgb(0 0 0 / 45%); color: #fff; font-size: 10.5px; font-weight: 600; line-height: 1.3; pointer-events: none; }
+    @media (min-width: 760px) { .ad-banner.tag-bl .ad-tag { top: auto; right: auto; bottom: 10px; left: 14px; } }
     .ad-label { width: 728px; max-width: 100%; font-size: 11px; line-height: 1; color: var(--color-text-disabled); text-align: right; }
     .ad-box { width: 728px; height: 90px; max-width: 100%; overflow: hidden; }
     .ad-box ins { display: block; width: 100%; height: 100%; }
     @media (max-width: 759px) {
       .ad-banner { width: 320px; aspect-ratio: 320 / 100; }
-      .ad-label { width: 320px; } .ad-box { width: 320px; height: 100px; }
+      @media (min-width: 760px) { .ad-banner.tag-bl .ad-tag { top: auto; right: auto; bottom: 10px; left: 14px; } }
+    .ad-label { width: 320px; } .ad-box { width: 320px; height: 100px; }
     }
     /* 짠딜 목록 사이에 들어갈 때는 글 한 줄 자리에 */
     .list > .zz-spot { margin: 0; padding: 14px 20px; border-top: 1px solid var(--color-border); }
@@ -96,7 +104,7 @@
     if (pool) return pool;
     const now = today();
     pool = [
-      ...DIRECT.filter(ad => (!ad.from || ad.from <= now) && (!ad.until || now <= ad.until)).map(ad => ({ ...ad, external: true })),
+      ...DIRECT.filter(ad => ad.href && (!ad.from || ad.from <= now) && (!ad.until || now <= ad.until)).map(ad => ({ ...ad, external: true })),
       ...HOUSE.filter(ad => ad.name !== self),
     ];
     if (ADSENSE.client) pool.push({ adsense: true });
@@ -112,7 +120,8 @@
 
   function bannerHtml(ad, external) {
     const rel = external ? ` target="_blank" rel="sponsored noopener"` : "";
-    return `<a class="ad-banner" href="${esc(ad.href)}" aria-label="광고: ${esc(ad.alt)}"${rel}>
+    const cls = ad.tag728 === "bottom-left" ? "ad-banner tag-bl" : "ad-banner";
+    return `<a class="${cls}" href="${esc(ad.href)}" aria-label="광고: ${esc(ad.alt)}"${rel}>
       <picture><source media="(max-width: 759px)" srcset="${esc(ad.img320)}">
       <img src="${esc(ad.img728)}" alt="${esc(ad.alt)}" width="728" height="90" loading="lazy" decoding="async"></picture>
       <span class="ad-tag">광고</span></a>`;
