@@ -49,6 +49,48 @@ drop policy if exists "누구나 읽기" on zzandeal.posts;
 create policy "누구나 읽기" on zzandeal.posts for select to anon, authenticated using (true);
 grant select on zzandeal.posts to anon, authenticated;
 
+-- ── 가격 변경 기록 ──────────────────────────────────────────────────────
+-- posts 에는 마지막에 읽은 가격만 남는다. 글쓴이가 가격을 고치거나 종료로 바꾸면 그 전 값이 사라지므로,
+-- 수집기가 글을 처음 넣을 때와 가격·종료 여부가 바뀔 때마다 여기에 한 줄씩 남긴다. 가격 추이 그래프가 이 기록을 쓴다.
+create table if not exists zzandeal.price_changes (
+  id       bigint generated always as identity primary key,
+  post_id  bigint not null references zzandeal.posts (id) on delete cascade,
+  price    text,                         -- posts.price 와 같은 원문 표기
+  ended    boolean not null default false,
+  seen_at  timestamptz not null default now()   -- 이 값을 처음 본 시각
+);
+create index if not exists price_changes_post_idx on zzandeal.price_changes (post_id, seen_at);
+
+-- 이 표를 만들기 전에 모은 글은 지금 값을 올라온 시각의 첫 기록으로 넣어 둔다. (다시 실행해도 겹치지 않는다)
+insert into zzandeal.price_changes (post_id, price, ended, seen_at)
+select p.id, p.price, p.ended, p.posted_at from zzandeal.posts p
+where not exists (select 1 from zzandeal.price_changes c where c.post_id = p.id);
+
+alter table zzandeal.price_changes enable row level security;
+drop policy if exists "누구나 읽기" on zzandeal.price_changes;
+create policy "누구나 읽기" on zzandeal.price_changes for select to anon, authenticated using (true);
+grant select on zzandeal.price_changes to anon, authenticated;
+
+-- ── 네이버 쇼핑 최저가 ──────────────────────────────────────────────────
+-- 수집기가 네이버 쇼핑 검색 API(공식)로 핫딜 상품의 그때 최저가를 찾아 적는다.
+-- 새 글은 들어올 때 한 번, 아직 끝나지 않은 최근 글은 하루에 한 번 다시 찾는다. 같은 상품을 못 찾으면 lowest 를 비워 둔다.
+create table if not exists zzandeal.market_prices (
+  id          bigint generated always as identity primary key,
+  post_id     bigint not null references zzandeal.posts (id) on delete cascade,
+  query       text not null,             -- 네이버에 보낸 검색어 (제목에서 쇼핑몰·가격·배송 문구를 걷어낸 것)
+  lowest      int,                       -- 비슷한 상품 가운데 가장 싼 값(원). 못 찾으면 null
+  item_title  text,
+  item_link   text,
+  item_mall   text,
+  checked_at  timestamptz not null default now()
+);
+create index if not exists market_prices_post_idx on zzandeal.market_prices (post_id, checked_at desc);
+
+alter table zzandeal.market_prices enable row level security;
+drop policy if exists "누구나 읽기" on zzandeal.market_prices;
+create policy "누구나 읽기" on zzandeal.market_prices for select to anon, authenticated using (true);
+grant select on zzandeal.market_prices to anon, authenticated;
+
 -- ── 수집 기록 ──────────────────────────────────────────────────────────────
 -- 한 줄만 둔다. 화면이 '마지막으로 가져온 시각'과 사이트별 성공·실패를 여기서 읽는다.
 create table if not exists zzandeal.runs (
