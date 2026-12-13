@@ -71,26 +71,6 @@ drop policy if exists "누구나 읽기" on zzandeal.price_changes;
 create policy "누구나 읽기" on zzandeal.price_changes for select to anon, authenticated using (true);
 grant select on zzandeal.price_changes to anon, authenticated;
 
--- ── 네이버 쇼핑 최저가 ──────────────────────────────────────────────────
--- 수집기가 네이버 쇼핑 검색 API(공식)로 핫딜 상품의 그때 최저가를 찾아 적는다.
--- 새 글은 들어올 때 한 번, 아직 끝나지 않은 최근 글은 하루에 한 번 다시 찾는다. 같은 상품을 못 찾으면 lowest 를 비워 둔다.
-create table if not exists zzandeal.market_prices (
-  id          bigint generated always as identity primary key,
-  post_id     bigint not null references zzandeal.posts (id) on delete cascade,
-  query       text not null,             -- 네이버에 보낸 검색어 (제목에서 쇼핑몰·가격·배송 문구를 걷어낸 것)
-  lowest      int,                       -- 비슷한 상품 가운데 가장 싼 값(원). 못 찾으면 null
-  item_title  text,
-  item_link   text,
-  item_mall   text,
-  checked_at  timestamptz not null default now()
-);
-create index if not exists market_prices_post_idx on zzandeal.market_prices (post_id, checked_at desc);
-
-alter table zzandeal.market_prices enable row level security;
-drop policy if exists "누구나 읽기" on zzandeal.market_prices;
-create policy "누구나 읽기" on zzandeal.market_prices for select to anon, authenticated using (true);
-grant select on zzandeal.market_prices to anon, authenticated;
-
 -- ── 수집 기록 ──────────────────────────────────────────────────────────────
 -- 한 줄만 둔다. 화면이 '마지막으로 가져온 시각'과 사이트별 성공·실패를 여기서 읽는다.
 create table if not exists zzandeal.runs (
@@ -131,3 +111,5 @@ drop function if exists zzandeal.save_subscription(text, text, text, text[]);
 drop function if exists zzandeal.get_keywords(text);
 drop function if exists zzandeal.delete_subscription(text);
 drop table if exists zzandeal.subscriptions;
+-- 네이버 쇼핑 최저가(쇼핑 검색 API 가 2026-07-31 종료되어 뺐다)
+drop table if exists zzandeal.market_prices;
