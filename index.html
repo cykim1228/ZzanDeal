@@ -142,13 +142,15 @@
   .alerts-box > .toggle { position: absolute; top: 12px; right: 14px; }
   .alerts { margin: 0; padding: 12px 14px 12px 20px; background: var(--color-background-card); border-radius: 1.25rem; box-shadow: var(--shadow-low); }
   .alerts[open] { padding-bottom: 18px; }
-  .alerts-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 36px; padding-right: 110px; cursor: pointer; list-style: none; border-radius: var(--radius-element); }
+  .alerts-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 36px; cursor: pointer; list-style: none; border-radius: var(--radius-element); }
+  .alerts-box:has(> .toggle) .alerts-head { padding-right: 110px; }
   .alerts-head::-webkit-details-marker { display: none; }
-  .alerts-head h2 { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -.01em; display: flex; align-items: center; gap: 8px; }
+  .alerts-head h2 { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -.01em; display: flex; align-items: center; gap: 8px; min-width: 0; white-space: nowrap; }
   .alerts-head h2::before { content: ""; width: 7px; height: 7px; border-right: 2px solid var(--color-text-secondary); border-bottom: 2px solid var(--color-text-secondary);
                             transform: rotate(-45deg); transition: transform var(--duration-fast); }
   .alerts[open] .alerts-head h2::before { transform: rotate(45deg); }
-  .alerts-head small { font-size: 13px; font-weight: 500; color: var(--color-text-secondary); }
+  .alerts-head h2::before { flex: none; }
+  .alerts-head small { font-size: 13px; font-weight: 500; color: var(--color-text-secondary); min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .alerts > :not(summary) { margin-right: 6px; }
   .alerts p { margin: 6px 0 0; font-size: 13px; color: var(--color-text-secondary); }
   .alerts p.warn { color: var(--color-text-error); }
@@ -326,6 +328,24 @@
     .filters { position: static; }
     .opt-row > b { min-width: 0; }
     .opt-row input[type=number] { width: 100px; }
+    /* 글마다 정보 줄이 두세 줄로 꺾여 '추천 0'만 한 줄에 남는다. 날짜·시각은 빼고 '몇 분 전'만 둔다. */
+    .deal .meta > span.abs, .deal .meta > span.abs + span { display: none; }
+    /* 대표 그림은 글 높이만큼 늘이지 않고 네모로 둔다 */
+    .deal .thumb { height: 56px; }
+    .deal.has-thumb { min-height: 0; }
+    /* 조건 막대: 검색 칸은 한 줄 전체, 정렬과 '종료된 딜 숨기기'는 그 아래 한 줄에 */
+    .filter-row { gap: 8px 10px; }
+    .search { flex-basis: 100%; }
+    .alerts { padding-left: 16px; }
+    .alerts-box:has(> .toggle) .alerts-head { padding-right: 96px; }
+    .alerts-box > .toggle { right: 12px; padding: 0 14px; }
+  }
+  /* 아주 좁은 화면(폭 380px 아래): 이름이 꺾이지 않게 위쪽 버튼을 줄인다 */
+  @media (max-width: 380px) {
+    .brand .name { white-space: nowrap; }
+    .others { padding: 0 12px; font-size: 12px; }
+    .seg button { padding: 5px 9px; }
+    .hide-ended { font-size: 12.5px; }
   }
 </style>
 </head>
@@ -916,7 +936,7 @@ function render() {
       post.likes != null && `추천 <b>${count(post.likes)}</b>`,
       hits.length && `키워드 <b>${escapeHtml(hits.join(", "))}</b>`,
       post.also.length && `<b>${post.also.length + 1}곳</b>에 올라옴`,
-    ].filter(Boolean).map(fact => `<span>${fact}</span>`);
+    ].filter(Boolean).map((fact, i) => `<span${i ? "" : ` class="abs"`}>${fact}</span>`);
     const on = isSaved(post.id);
     const also = post.also.length ? `<span class="also">${post.also.map(other => sourceMark(other.source)).join("")}</span>` : "";
     // 대표 이미지는 원 사이트가 목록에 붙여 둔 작은 그림이다. 없는 글은 그림 칸 없이 그린다. 못 불러온 그림은 칸째 지운다.
