@@ -290,10 +290,12 @@
   .also { display: inline-flex; align-items: center; gap: 3px; }
   .also .src-mark { width: 20px; height: 20px; }
   .also .src-mark img { height: 12px; }
-  /* 대표 이미지: 글 왼쪽에 작게. 그림 칸만큼 글을 오른쪽으로 민다. 줄 전체가 링크라 그림은 눌림을 가로채지 않는다. */
-  .deal.has-thumb { padding-left: 88px; min-height: 84px; }
-  .deal .thumb { position: absolute; left: 20px; top: 14px; width: 56px; height: calc(100% - 28px); object-fit: cover; border-radius: var(--radius-element);
+  /* 위아래 여백을 유지하고 원본 비율로 너비를 정한다. 로딩 중이거나 극단적인 비율이면 정사각형으로 표시한다. */
+  .deal.has-thumb { padding-left: calc(20px + var(--thumb-width, 98px) + 12px); min-height: 84px; }
+  .deal .thumb { position: absolute; left: 20px; top: 14px; height: calc(100% - 28px); width: auto; max-width: 200px;
+                 aspect-ratio: 1; object-fit: cover; border-radius: var(--radius-element);
                  background: var(--color-background-muted); pointer-events: none; }
+  .deal .thumb.original { aspect-ratio: auto; }
   .deal.ended .thumb { opacity: .5; }
   /* 쪽 이동 */
   .pager { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px; margin: 0 0 44px; }
@@ -356,9 +358,9 @@
     .keyword { max-width: 100%; overflow-wrap: anywhere; }
     .alerts-box, .list { margin-top: 10px; }
     .deal { grid-template-columns: minmax(0,1fr); padding: 10px 14px 14px; gap: 4px; }
-    .deal.has-thumb { padding-left: 14px; min-height: 0; grid-template-columns: minmax(0,1fr) 52px; column-gap: 12px; }
+    .deal.has-thumb { padding-left: 14px; min-height: 0; grid-template-columns: minmax(0,1fr) auto; column-gap: 12px; }
     .deal.has-thumb .price { grid-column: 1; grid-row: 3; }
-    .deal .thumb { position: static; grid-column: 2; grid-row: 2 / 4; justify-self: end; }
+    .deal .thumb { position: static; grid-column: 2; grid-row: 2 / 4; justify-self: end; height: 52px; }
     .deal.has-thumb .title { grid-column: 1; grid-row: 2; }
     .deal .price { text-align: left; white-space: normal; overflow-wrap: anywhere; color: var(--color-accent); font-size: 16px; }
     .deal .price:empty { display: none; }
@@ -370,8 +372,6 @@
     .star { font-size: 21px; }
     /* 글마다 정보 줄이 두세 줄로 꺾여 '추천 0'만 한 줄에 남는다. 날짜·시각은 빼고 '몇 분 전'만 둔다. */
     .deal .meta > span.abs, .deal .meta > span.abs + span { display: none; }
-    /* 대표 그림은 글 높이만큼 늘이지 않고 네모로 둔다 */
-    .deal .thumb { height: 52px; width: 52px; }
     .alerts { padding-left: 16px; }
     .alerts-box:has(> .toggle) .alerts-head { padding-right: 96px; }
     .alerts-box > .toggle { right: 12px; padding: 0 14px; }
@@ -874,7 +874,6 @@ function renderStatus() {
   const sources = lastRun.result?.sources || {};
   const failed = Object.entries(sources).filter(([, value]) => value.error).map(([key]) => SOURCE_NAMES[key] || key);
   $("status").innerHTML = `<span class="dot${stale || failed.length ? " bad" : ""}"></span><span>${dateTime(lastRun.finished_at)}에 가져옴 (${timeAgo(lastRun.finished_at)})`
-    + (Object.values(sources).some(value => value.rss > 0) ? ` · <a href="https://whatdeal.kr/" target="_blank" rel="noopener noreferrer">왓딜 RSS</a>로 받은 글은 원문에서 종료 여부를 확인하세요` : "")
     + (stale ? ` <span class="fail">· 수집이 멈춘 것 같습니다</span>` : "")
     + (failed.length ? ` <span class="fail">· 가져오지 못한 곳: ${escapeHtml(failed.join(", "))}</span>` : "") + `</span>`;
 }
@@ -978,6 +977,7 @@ function render() {
   const waiting = loadingMore && shown.length <= (page - 1) * PAGE_SIZE;   // 보여줄 글이 아직 없고 읽는 중
   const moreNote = !canLoadMore ? "" : loadingMore ? `<span class="pager-note">더 과거의 글을 읽는 중…</span>`
     : lacking ? `<span class="pager-note">최근 ${count(fetchedCount)}개 글까지 찾았습니다. <button type="button" class="reset" id="searchOlder">더 과거에서 찾기</button></span>` : "";
+  thumbSizes.disconnect();
   if (waiting) {
     $("list").innerHTML = `<div class="empty">더 과거의 글을 읽는 중…</div>`;
     $("pager").innerHTML = "";
@@ -1021,6 +1021,7 @@ function render() {
       <span class="meta">${facts.join(`<span aria-hidden="true">·</span>`)}</span>
     </div>`;
   }).join("");
+  $("list").querySelectorAll(".thumb").forEach(img => thumbSizes.observe(img));
   const rows = $("list").querySelectorAll(".deal");
   if (rows.length > FEED_AD_AFTER) rows[FEED_AD_AFTER].before(feedAd); else feedAd.remove();
 }
@@ -1325,6 +1326,18 @@ $("sort").addEventListener("click", event => {
   reloadForQuery();
   if ($("filterPanel").hidden) scrollToList();
 });
+// 데스크톱에서는 제목이 줄바꿈되면 썸네일 높이와 너비도 바뀐다. 실제 너비만큼 본문 자리를 비운다.
+const thumbSizes = new ResizeObserver(entries => {
+  for (const { target, contentRect } of entries) {
+    if (contentRect.width) target.closest(".deal")?.style.setProperty("--thumb-width", `${contentRect.width}px`);
+  }
+});
+$("list").addEventListener("load", event => {
+  const img = event.target;
+  if (!img.matches(".thumb")) return;
+  const ratio = img.naturalWidth / img.naturalHeight;
+  img.classList.toggle("original", ratio >= 0.5 && ratio <= 2);
+}, true);
 // 로고 파일을 못 읽으면 머리글자 아이콘으로 바꾼다. (error 이벤트는 위로 올라오지 않아 캡처 단계에서 받는다)
 $("list").addEventListener("error", event => {
   const img = event.target;
