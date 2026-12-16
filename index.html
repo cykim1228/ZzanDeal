@@ -295,9 +295,9 @@
   .star[aria-pressed=true] { color: #e0a100; }
   .also { display: contents; }
   /* 원본 비율을 유지하며 정사각형을 채우고 가운데를 기준으로 넘치는 부분을 자른다. */
-  .deal.has-thumb { padding-left: calc(20px + var(--thumb-width, 98px) + 12px); min-height: 84px; }
-  .deal .thumb { position: absolute; left: 20px; top: 14px; height: calc(100% - 28px); width: auto;
-                 aspect-ratio: 1 / 1; object-fit: cover; object-position: center; border-radius: var(--radius-element);
+  .deal.has-thumb { --thumb-size: 98px; padding-left: calc(20px + var(--thumb-size) + 12px); min-height: calc(var(--thumb-size) + 29px); }
+  .deal .thumb { position: absolute; left: 20px; top: 50%; transform: translateY(-50%);
+                 width: var(--thumb-size); height: var(--thumb-size); object-fit: cover; object-position: center; border-radius: var(--radius-element);
                  background: var(--color-background-muted); pointer-events: none; }
   .deal.ended .thumb { opacity: .5; }
   /* 쪽 이동 */
@@ -367,9 +367,9 @@
     .keyword { max-width: 100%; overflow-wrap: anywhere; }
     .alerts-box, .list { margin-top: 10px; }
     .deal { grid-template-columns: minmax(0,1fr); padding: 10px 14px 14px; gap: 4px; }
-    .deal.has-thumb { padding-left: 14px; min-height: 0; grid-template-columns: minmax(0,1fr) auto; column-gap: 12px; }
+    .deal.has-thumb { --thumb-size: 52px; padding-left: 14px; min-height: 0; grid-template-columns: minmax(0,1fr) var(--thumb-size); column-gap: 12px; }
     .deal.has-thumb .price { grid-column: 1; grid-row: 3; }
-    .deal .thumb { position: static; grid-column: 2; grid-row: 2 / 4; justify-self: end; height: 52px; }
+    .deal .thumb { position: static; transform: none; grid-column: 2; grid-row: 2 / 4; align-self: center; }
     .deal.has-thumb .title { grid-column: 1; grid-row: 2; }
     .deal .price { text-align: left; white-space: normal; overflow-wrap: anywhere; color: var(--color-accent); font-size: 16px; }
     .deal .price:empty { display: none; }
@@ -988,7 +988,6 @@ function render() {
   const waiting = loadingMore && shown.length <= (page - 1) * PAGE_SIZE;   // 보여줄 글이 아직 없고 읽는 중
   const moreNote = !canLoadMore ? "" : loadingMore ? `<span class="pager-note">더 과거의 글을 읽는 중…</span>`
     : lacking ? `<span class="pager-note">최근 ${count(fetchedCount)}개 글까지 찾았습니다. <button type="button" class="reset" id="searchOlder">더 과거에서 찾기</button></span>` : "";
-  thumbSizes.disconnect();
   if (waiting) {
     $("list").innerHTML = `<div class="empty">더 과거의 글을 읽는 중…</div>`;
     $("pager").innerHTML = "";
@@ -1032,7 +1031,6 @@ function render() {
       <span class="meta">${facts.join(`<span aria-hidden="true">·</span>`)}</span>
     </div>`;
   }).join("");
-  $("list").querySelectorAll(".thumb").forEach(img => thumbSizes.observe(img));
   const rows = $("list").querySelectorAll(".deal");
   if (rows.length > FEED_AD_AFTER) rows[FEED_AD_AFTER].before(feedAd); else feedAd.remove();
 }
@@ -1341,12 +1339,6 @@ $("sort").addEventListener("click", event => {
   document.querySelectorAll("#sort button").forEach(b => b.setAttribute("aria-pressed", String(b === button)));
   reloadForQuery();
   if ($("filterPanel").hidden) scrollToList();
-});
-// 데스크톱에서는 제목이 줄바꿈되면 썸네일 높이와 너비도 바뀐다. 실제 너비만큼 본문 자리를 비운다.
-const thumbSizes = new ResizeObserver(entries => {
-  for (const { target, contentRect } of entries) {
-    if (contentRect.width) target.closest(".deal")?.style.setProperty("--thumb-width", `${contentRect.width}px`);
-  }
 });
 // 로고 파일을 못 읽으면 머리글자 아이콘으로 바꾼다. (error 이벤트는 위로 올라오지 않아 캡처 단계에서 받는다)
 $("list").addEventListener("error", event => {
