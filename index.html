@@ -515,7 +515,7 @@ const $ = id => document.getElementById(id);
 const SOURCE_NAMES = { ppomppu: "뽐뿌", ruliweb: "루리웹", quasarzone: "퀘이사존", fmkorea: "에펨코리아", arca: "아카라이브" };
 // 출처 아이콘(sources/). 모르는 출처는 아이콘 없이 이름만 보여준다.
 const sourceIcon = (key, alt = "") => SOURCE_NAMES[key]
-  ? `<img src="sources/${key}.${key === "arca" ? "svg" : "png"}" alt="${alt}">` : "";
+  ? `<img src="sources/${key}.png" alt="${alt}">` : "";
 // 글 목록의 출처 표시. 아이콘만 보여주고 이름은 마우스를 올리거나 화면 낭독기로 읽을 때 나온다. 모르는 출처는 이름을 글자로 보여준다.
 const sourceMark = key => SOURCE_NAMES[key]
   ? `<span class="src-mark src-${key}" title="${SOURCE_NAMES[key]}">${sourceIcon(key, SOURCE_NAMES[key])}</span>`
