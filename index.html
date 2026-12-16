@@ -191,6 +191,7 @@
   .src-ppomppu { --src: #4d4d4d; --src-soft: #ececec; }
   .src-ruliweb { --src: #00349b; --src-soft: #e1e9fa; }
   .src-quasarzone { --src: #b25e00; --src-soft: #ffeed6; }
+  .src-arca { --src: #2563a8; --src-soft: #def1ff; }
   .src-fmkorea { --src: #3557a8; --src-soft: #e4eaf9; }
   .chip.src { display: inline-flex; align-items: center; gap: 6px; }
   /* 고른 출처는 옅은 바탕 + 대표색 테두리로 표시한다. 진한 바탕을 쓰면 어두운 아이콘이 묻힌다. */
@@ -309,6 +310,7 @@
   :root[data-theme="dark"] .src-ppomppu { --src: #cfcfcf; --src-soft: #2e2e2e; }
   :root[data-theme="dark"] .src-ruliweb { --src: #8fb4ff; --src-soft: #14233f; }
   :root[data-theme="dark"] .src-quasarzone { --src: #ffb65c; --src-soft: #3a2a10; }
+  :root[data-theme="dark"] .src-arca { --src: #8dccff; --src-soft: #14344d; }
   :root[data-theme="dark"] .src-fmkorea { --src: #9db6f2; --src-soft: #1c2740; }
   @media (max-width: 720px) {
     /* 좁은 화면에서는 쪽 번호 열 개와 이전·다음이 한 줄에 들어가게 줄이고, 이전·다음은 화살표로 보여준다 */
@@ -364,7 +366,7 @@
       </div>
     </div>
     <h1>핫딜, <em>한곳에서</em> 모아 보기</h1>
-    <div class="lede">뽐뿌·루리웹·퀘이사존·에펨코리아의 새 핫딜을 30분마다 모아 보여줍니다. 글을 누르면 원글이 열립니다.</div>
+    <div class="lede">뽐뿌·루리웹·퀘이사존·에펨코리아·아카라이브의 새 핫딜을 30분마다 모아 보여줍니다. 글을 누르면 원글이 열립니다.</div>
     <div class="status" id="status" role="status"></div>
   </header>
 </div>
@@ -457,12 +459,13 @@
 const CONFIG = window.ZZANDEAL_CONFIG;
 const $ = id => document.getElementById(id);
 
-const SOURCE_NAMES = { ppomppu: "뽐뿌", ruliweb: "루리웹", quasarzone: "퀘이사존", fmkorea: "에펨코리아" };
-// 출처 아이콘(sources/<출처>.png). 모르는 출처는 아이콘 없이 이름만 보여준다.
-const sourceIcon = key => SOURCE_NAMES[key] ? `<img src="sources/${key}.png" alt="">` : "";
+const SOURCE_NAMES = { ppomppu: "뽐뿌", ruliweb: "루리웹", quasarzone: "퀘이사존", fmkorea: "에펨코리아", arca: "아카라이브" };
+// 출처 아이콘(sources/). 모르는 출처는 아이콘 없이 이름만 보여준다.
+const sourceIcon = (key, alt = "") => SOURCE_NAMES[key]
+  ? `<img src="sources/${key}.${key === "arca" ? "svg" : "png"}" alt="${alt}">` : "";
 // 글 목록의 출처 표시. 아이콘만 보여주고 이름은 마우스를 올리거나 화면 낭독기로 읽을 때 나온다. 모르는 출처는 이름을 글자로 보여준다.
 const sourceMark = key => SOURCE_NAMES[key]
-  ? `<span class="src-mark src-${key}" title="${SOURCE_NAMES[key]}"><img src="sources/${key}.png" alt="${SOURCE_NAMES[key]}"></span>`
+  ? `<span class="src-mark src-${key}" title="${SOURCE_NAMES[key]}">${sourceIcon(key, SOURCE_NAMES[key])}</span>`
   : `<span class="badge">${escapeHtml(key)}</span>`;
 const LIST_LIMIT = 300;            // 한 번에 읽어 오는 글 수
 const REFRESH_MS = 10 * 60 * 1000; // 화면이 새 글을 다시 읽는 주기. 수집이 30분마다라 자주 읽을 필요가 없다
@@ -816,8 +819,10 @@ function renderStatus() {
     return;
   }
   const stale = Date.now() - new Date(lastRun.finished_at) > STALE_MINUTES * 60000;
-  const failed = Object.entries(lastRun.result?.sources || {}).filter(([, value]) => value.error).map(([key]) => SOURCE_NAMES[key] || key);
-  $("status").innerHTML = `<span class="dot${stale || failed.length ? " bad" : ""}"></span><span>${dateTime(lastRun.finished_at)}에 가져옴 (${timeAgo(lastRun.finished_at)}) · 조회수와 추천수는 이때 기준`
+  const sources = lastRun.result?.sources || {};
+  const failed = Object.entries(sources).filter(([, value]) => value.error).map(([key]) => SOURCE_NAMES[key] || key);
+  $("status").innerHTML = `<span class="dot${stale || failed.length ? " bad" : ""}"></span><span>${dateTime(lastRun.finished_at)}에 가져옴 (${timeAgo(lastRun.finished_at)})`
+    + (Object.values(sources).some(value => value.rss > 0) ? ` · <a href="https://whatdeal.kr/" target="_blank" rel="noopener noreferrer">왓딜 RSS</a>로 받은 글은 원문에서 종료 여부를 확인하세요` : "")
     + (stale ? ` <span class="fail">· 수집이 멈춘 것 같습니다</span>` : "")
     + (failed.length ? ` <span class="fail">· 가져오지 못한 곳: ${escapeHtml(failed.join(", "))}</span>` : "") + `</span>`;
 }

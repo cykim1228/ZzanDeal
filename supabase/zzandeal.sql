@@ -19,7 +19,7 @@ alter default privileges in schema zzandeal grant all on sequences to service_ro
 -- ── 핫딜 글 ────────────────────────────────────────────────────────────────
 create table if not exists zzandeal.posts (
   id           bigint generated always as identity primary key,
-  source       text not null,            -- ppomppu | ruliweb | quasarzone | fmkorea
+  source       text not null,            -- ppomppu | ruliweb | quasarzone | fmkorea | arca
   source_id    text not null,            -- 원 사이트의 글 번호
   title        text not null,
   url          text not null,

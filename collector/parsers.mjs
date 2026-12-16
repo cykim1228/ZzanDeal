@@ -2,7 +2,7 @@
  * 핫딜 게시판에서 받은 RSS·HTML을 글 목록으로 바꾸는 부분. 네트워크나 DB는 건드리지 않는다. (실행은 collect.mjs)
  *
  * 글 하나의 모양
- *   source, source_id   출처(ppomppu | ruliweb | quasarzone | fmkorea)와 그 사이트의 글 번호
+ *   source, source_id   출처(ppomppu | ruliweb | quasarzone | fmkorea | arca)와 그 사이트의 글 번호
  *   title, url, mall, price, shipping, category, thumbnail
  *   posted_at           올라온 시각(ISO). 사이트가 어림값만 주면 어림한 시각
  *   views, likes        읽은 시점의 조회수·추천수. 그 사이트 목록에 없으면 null
@@ -258,6 +258,42 @@ export function parseFmkorea(html, now) {
     });
 }
 
+// 왓딜 공개 RSS의 공유 링크에서 출처·숫자 ID만 받아 원문 주소를 만든다.
+export const WHATDEAL_RSS = "https://whatdeal.kr/rss.xml";
+
+export function parseWhatdeal(xml, now) {
+  const feeds = { fmkorea: [], arca: [] };
+  const seen = new Set();
+  let latest = 0;
+  for (const [, item] of xml.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item>/gi)) {
+    const field = name => decodeEntities(rssField(item, name) ?? "").trim();
+    const link = field("link");
+    const posted = Date.parse(field("pubDate"));
+    if (!Number.isFinite(posted) || posted > +now + 300000 || !/^https:\/\/whatdeal\.kr\/share\/\w+_\d+(?:\/|$)/.test(link)) continue;
+    latest = Math.max(latest, posted);
+    const match = /^https:\/\/whatdeal\.kr\/share\/(fmkorea|arca)_(\d+)(?:\/|$)/.exec(link);
+    const title = field("title");
+    if (!match || !title) continue;
+    const [, source, id] = match;
+    if (seen.has(source + id)) continue;
+    seen.add(source + id);
+    // 빈 칸은 피드에서 생략된다. "알리 · 무료"에서 알리를 가격으로 읽지 않는다.
+    const parts = field("description").split(/\s+·\s+/);
+    const price = parts.length >= 3 || /^(?:[₩￦$€¥]|[\d,.]+\s*(?:원|달러|엔|만원|USD|KRW)$)/i.test(parts[0])
+      ? parts.shift() : null;
+    const shipping = parts.length > 1 || /^(?:무료(?:배송)?|무배|착불|배송비.*)$/.test(parts[0]) ? parts.pop() : null;
+    feeds[source].push({
+      source, source_id: id, title, price, shipping, mall: parts.join(" · ") || null,
+      url: source === "arca" ? `https://arca.live/b/hotdeal/${id}` : `https://www.fmkorea.com/${id}`,
+      posted_at: new Date(posted).toISOString(), category: null, thumbnail: null,
+      views: null, likes: null, ended: /^\[(?:종료|품절|마감)\]/.test(title),
+    });
+  }
+  if (!latest) throw new Error("왓딜 RSS 형식을 확인해 주세요");
+  if (+now - latest > 6 * 3600000) throw new Error("왓딜 RSS가 6시간 이상 갱신되지 않음");
+  return feeds;
+}
+
 const RULIWEB_LIST_URL = "https://bbs.ruliweb.com/market/board/1020";
 
 export const SOURCES = [
@@ -266,6 +302,7 @@ export const SOURCES = [
   { key: "quasarzone", url: "https://quasarzone.com/bbs/qb_saleinfo", parse: parseQuasarzone },
   // 에펨코리아는 잦은 요청을 「응답 430」으로 거절하므로 한 시간에 한 번만 읽는다(collect.mjs 의 everyMinutes).
   // 거절당하면 잠시 쉬고(backoffMinutes), 다시 읽힐 때 2쪽까지 읽어 그사이 놓친 글을 채운다(catchUpUrl).
-  { key: "fmkorea", url: "https://www.fmkorea.com/hotdeal", parse: parseFmkorea,
+  { key: "fmkorea", url: "https://www.fmkorea.com/hotdeal", parse: parseFmkorea, feed: true,
     everyMinutes: 60, backoffMinutes: 90, catchUpUrl: "https://www.fmkorea.com/index.php?mid=hotdeal&page=2" },
+  { key: "arca", feed: true },
 ];

@@ -17,8 +17,8 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { SOURCES, parseRuliwebCounts } from "./parsers.mjs";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { SOURCES, parseRuliwebCounts, WHATDEAL_RSS, parseWhatdeal } from "./parsers.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DB_SCHEMA = "zzandeal";
@@ -96,13 +96,16 @@ function createDb(url, secret) {
   };
 }
 
-async function save(db, source, deals, now) {
+export async function save(db, source, deals, now, feedIds) {
   // 올린 시각은 처음 넣은 값을 지킨다 (퀘이사존은 "5시간 전" 같은 어림값이라 읽을 때마다 조금씩 달라진다).
   const ids = deals.map((deal) => `"${deal.source_id}"`).join(",");
   const known = await db(`posts?select=source_id,posted_at,price,ended&source=eq.${source.key}&source_id=in.(${ids})`);
   const before = new Map(known.map((row) => [row.source_id, row]));
+  // RSS는 새 글만 보충한다. 원 게시판에서 확인한 종료 여부·추천수·가격을 지킨다.
+  deals = deals.filter(deal => !feedIds.has(deal.source_id) || !before.has(deal.source_id));
+  if (!deals.length) return { added: 0, changed: 0 };
   const rows = deals.map((deal) => ({
-    ...deal, posted_at: before.get(deal.source_id)?.posted_at ?? deal.posted_at, stats_at: now.toISOString(),
+    ...deal, posted_at: before.get(deal.source_id)?.posted_at ?? deal.posted_at, stats_at: feedIds.has(deal.source_id) ? null : now.toISOString(),
   }));
   const saved = await db("posts?on_conflict=source,source_id&select=id,source_id,title,price,ended,posted_at", {
     method: "POST", body: rows, prefer: "resolution=merge-duplicates,return=representation",
@@ -142,34 +145,71 @@ async function main() {
   // 지난 실행에서 출처마다 언제 읽었는지·실패했는지·언제까지 쉬는지. 읽는 간격과 쉬기를 여기서 이어 간다.
   const previous = db ? (await db("runs?select=result&id=eq.1"))[0]?.result?.sources ?? {} : {};
   const sources = {};
+  // 두 게시판이 한 피드를 공유한다. 직접 요청을 쉬는 동안에도 피드는 매 실행 한 번 읽는다.
+  const feed = fetchText(WHATDEAL_RSS).then(xml => parseWhatdeal(xml, now))
+    .catch(cause => ({ error: cause.message }));
   await Promise.all(SOURCES.map(async (source) => {
     const before = previous[source.key] ?? {};
     const wait = nextReadAt(source, before);
+    const result = sources[source.key] = {};
+    let deals = [];
     if (db && wait && now < wait) {
-      // 이번에는 건너뛴다. 지난 결과를 그대로 두어 화면이 실패 여부를 계속 보여 주게 한다.
-      sources[source.key] = { ...before, skipped: true };
+      if (!source.feed) {
+        sources[source.key] = { ...before, skipped: true };
+        return;
+      }
+      for (const key of ["triedAt", "missed", "retryAfter", "directError"]) {
+        if (before[key] != null) result[key] = before[key];
+      }
+    } else if (source.url) {
+      result.triedAt = now.toISOString();
+      try {
+        deals = await readSource(source, now, Boolean(before.missed));
+      } catch (cause) {
+        result.directError = cause.message;
+        result.missed = true;
+        if (/응답 (430|429|403)\b/.test(cause.message) && source.backoffMinutes) {
+          result.retryAfter = new Date(+now + source.backoffMinutes * 60000).toISOString();
+        }
+      }
+    }
+    const feedIds = new Set();
+    if (source.feed) {
+      const shared = await feed;
+      if (shared.error) result.feedError = shared.error;
+      else {
+        const direct = new Set(deals.map(deal => deal.source_id));
+        for (const deal of shared[source.key]) {
+          if (direct.has(deal.source_id)) continue;
+          feedIds.add(deal.source_id);
+          deals.push(deal);
+        }
+        result.rss = feedIds.size;
+      }
+    }
+    result.read = deals.length;
+    if (!deals.length) {
+      // 정상 피드에 이 게시판 글이 없을 수도 있다.
+      if (result.rss == null) result.error = [result.directError, result.feedError].filter(Boolean).join(" / ");
       return;
     }
-    const catchUp = Boolean(before.missed);
-    const triedAt = now.toISOString();
-    try {
-      const deals = await readSource(source, now, catchUp);
-      sources[source.key] = { read: deals.length, triedAt, ...(catchUp && source.catchUpUrl ? { caughtUp: true } : {}) };
-      if (db) Object.assign(sources[source.key], await save(db, source, deals, now));
-      else console.log(`  예) [${source.key}] ${deals[0].mall ?? "-"} | ${deals[0].title} | ${deals[0].price ?? "-"} | 조회 ${deals[0].views ?? "-"} 추천 ${deals[0].likes ?? "-"}`);
-    } catch (cause) {
-      const refused = /응답 (430|429|403)\b/.test(cause.message);
-      sources[source.key] = {
-        error: cause.message, triedAt, missed: true,
-        ...(refused && source.backoffMinutes ? { retryAfter: new Date(+now + source.backoffMinutes * 60000).toISOString() } : {}),
-      };
+    if (db) {
+      try {
+        Object.assign(result, await save(db, source, deals, now, feedIds));
+      } catch (cause) {
+        result.error = cause.message;
+        result.missed = true;
+      }
+    } else {
+      const first = deals[0];
+      console.log(`  예) [${source.key}] ${first.mall ?? "-"} | ${first.title} | ${first.price ?? "-"} | ${first.url}`);
     }
   }));
 
   for (const [key, value] of Object.entries(sources)) {
     console.log(value.skipped ? `${key}: 이번에는 건너뜀${value.retryAfter ? ` (${new Date(value.retryAfter).toLocaleTimeString("ko-KR")}까지 쉼)` : ""}`
       : value.error ? `${key}: 실패 — ${value.error}${value.retryAfter ? ` → ${new Date(value.retryAfter).toLocaleTimeString("ko-KR")}까지 쉼` : ""}`
-      : `${key}: ${value.read}개 읽음${value.caughtUp ? " (놓친 글 채우기로 2쪽까지)" : ""}${db ? `, 새 글 ${value.added}개, 가격 바뀜 ${value.changed}개` : ""}`);
+      : `${key}: ${value.read}개 읽음${value.rss != null ? ` (왓딜 RSS ${value.rss}개)` : ""}${value.directError ? ` · 직접 요청 ${value.directError}` : ""}${value.feedError ? ` · RSS ${value.feedError}` : ""}${db ? `, 새 글 ${value.added}개, 가격 바뀜 ${value.changed}개` : ""}`);
   }
 
   if (db) {
@@ -190,7 +230,7 @@ function nextReadAt(source, before) {
   return times.length ? new Date(Math.max(...times)) : null;
 }
 
-main().catch((cause) => {
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) main().catch((cause) => {
   console.error(`수집 실패: ${cause.message}`);
   process.exitCode = 1;
 });
