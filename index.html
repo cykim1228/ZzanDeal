@@ -406,8 +406,10 @@
   /* 카드 보기에서도 같은 글과 버튼을 사용한다. */
   .list.cards:has(.deal) { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 12px;
                            background: none; box-shadow: none; overflow: visible; }
-  .cards > .zz-spot { grid-column: 1 / -1; }
-  .list.cards > .zz-spot { padding: 0; border: 0; }
+  /* 목록 안에서만 배너의 원본 비율을 유지하며 한 줄을 채운다. */
+  #list > .zz-spot { grid-column: 1 / -1; min-width: 0; padding: 0; }
+  #list > .zz-spot > :is(.ad-banner,.ad-label,.ad-box,.zz-mascot) { width: 100%; border-radius: 0; }
+  #list.cards > .zz-spot { border: 0; border-radius: 16px; overflow: hidden; box-shadow: var(--shadow-low); }
   .cards .deal { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 0 0 10px;
                  gap: 6px; border: 0; border-radius: 16px; overflow: hidden; box-shadow: var(--shadow-low); }
   .cards .deal:not(.hit) { background: var(--color-background-card); }
@@ -602,7 +604,7 @@ $("viewMode").addEventListener("click", () => {
   setCardView(cards);
   try { localStorage.setItem(VIEW_KEY, cards ? "cards" : "list"); } catch {}
 });
-const FEED_AD_AFTER = 10;               // 쪽마다 이 수만큼 글을 보여준 뒤 광고 한 칸을 넣는다
+const FEED_AD_AFTER = 8;                // 쪽마다 이 수만큼 글을 보여준 뒤 광고 한 칸을 넣는다
 // 목록 속 광고 칸은 한 번만 만들어 두고, 목록을 다시 그릴 때마다 제자리로 옮긴다. 새로 만들면 광고를 다시 불러온다.
 const feedAd = Object.assign(document.createElement("div"), { className: "zz-spot" });
 feedAd.dataset.slot = "feed"; feedAd.dataset.self = "짠딜";
