@@ -236,6 +236,7 @@ async function main() {
     if (db) {
       try {
         Object.assign(result, await save(db, source, deals, now, feedIds));
+        result.withThumbnail = deals.filter(deal => deal.thumbnail).length;
       } catch (cause) {
         result.error = cause.message;
         result.missed = true;

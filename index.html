@@ -556,7 +556,7 @@
       <li><a href="https://zzanzzan.vercel.app/meepick"><b>미픽</b><span>보드게임 기록</span></a></li>
       <li><a href="https://zzanzzan.vercel.app/zzandeal/"><b>짠딜</b><span>핫딜 모아 보기</span></a></li>
     </ul>
-    <p class="foot-copy">© 2026 ZZANZZAN. Licensed under CC BY 4.0</p>
+    <p class="foot-copy">© 2026 ZZANZZAN. Licensed under <a href="https://creativecommons.org/licenses/by/4.0/deed.ko" rel="license" style="text-decoration: underline; text-underline-offset: 2px; white-space: nowrap">CC BY 4.0</a></p>
   </nav>
 </footer>
 
@@ -647,7 +647,7 @@ async function api(path, { method = "GET", body } = {}) {
   return data;
 }
 
-const POST_FIELDS = "id,source,title,url,mall,price,shipping,category,thumbnail,posted_at,views,likes,ended";
+const POST_FIELDS = "id,source,source_id,title,url,mall,price,shipping,category,thumbnail,posted_at,views,likes,ended";
 const cleanRows = rows => rows.filter(post => !/블라인드 처리된 글/.test(post.title || ""));
 // 검색어를 낱말로 나눈다. 서버에 보낼 수 없는 기호는 뺀다.
 const searchWords = text => text.replace(/[*(),"\\%]/g, " ").split(/\s+/).filter(Boolean).slice(0, SEARCH_WORDS_MAX);
@@ -887,8 +887,8 @@ function toggleSaved(id) {
   else {
     const post = posts.find(item => item.id === id);
     if (!post) return;
-    const { id: pid, source, title, url, mall, price, shipping, category, posted_at, ended } = post;
-    saved = [{ id: pid, source, title, url, mall, price, shipping, category, posted_at, ended }, ...saved].slice(0, SAVED_MAX);
+    const { source, source_id, title, url, mall, price, shipping, category, thumbnail, posted_at, ended } = post;
+    saved = [{ id, source, source_id, title, url, mall, price, shipping, category, thumbnail, posted_at, ended }, ...saved].slice(0, SAVED_MAX);
   }
   localStorage.setItem(SAVED_KEY, JSON.stringify(saved));
   render();
@@ -950,6 +950,37 @@ function fillSelect(id, names, counts, selected) {
   const select = $(id);
   select.replaceChildren(select.options[0], ...names.map(name => new Option(`${name} (${counts.get(name) || 0})`, name)));
   select.value = selected || "";
+}
+
+// 예전에 저장한 찜에는 글 번호가 없어 원문 주소에서 찾는다.
+function thumbnailAlternatives(post) {
+  const id = String(post.source_id ?? post.url?.match(/(?:[?&]no=|\/)(\d+)\/?(?:[?#&]|$)/)?.[1] ?? "");
+  if (!/^\d+$/.test(id)) return [];
+  if (post.source === "ppomppu") {
+    return [`https://cdn4.ppomppu.co.kr/zboard/data/_thumb/ppomppu/${id.at(-1)}/small_${id}.jpg`];
+  }
+  if (post.source === "arca") {
+    return ["jpg", "webp"].map(ext => `https://whatdeal.kr/static/thumbcache/arca_${id}.${ext}`);
+  }
+  if (post.source === "fmkorea") {
+    // RSS 발행이 자정을 넘기면 실제 게시일이 전날일 수 있다.
+    const kst = Date.parse(post.posted_at) + 9 * 3600000;
+    if (!Number.isFinite(kst)) return [];
+    const dates = new Date(kst).getUTCHours() === 0 ? [kst, kst - 86400000] : [kst];
+    return dates.map(time => {
+      const date = new Date(time).toISOString().slice(0, 10).replaceAll("-", "");
+      return `https://image.fmkorea.com/filesn/cache/thumb/${date}/${id}_70x50.crop.webp`;
+    });
+  }
+  return [];
+}
+
+function thumbnailHtml(post) {
+  const group = [post, ...post.also];
+  const stored = group.map(row => row.thumbnail).filter(src => /^https:\/\//.test(src));
+  const [src, ...rest] = new Set([...stored, ...group.flatMap(thumbnailAlternatives)]);
+  if (!src) return "";
+  return `<img class="thumb" src="${escapeHtml(src)}" data-fallback="${escapeHtml(JSON.stringify(rest))}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">`;
 }
 
 function render() {
@@ -1075,9 +1106,7 @@ function render() {
     ].filter(Boolean).map((fact, i) => `<span${i ? "" : ` class="abs"`}>${fact}</span>`);
     const on = isSaved(post.id);
     const also = post.also.length ? `<span class="also">${post.also.map(other => sourceMark(other.source)).join("")}</span>` : "";
-    // 대표 이미지는 원 사이트가 목록에 붙여 둔 작은 그림이다. 없는 글은 그림 칸 없이 그린다. 못 불러온 그림은 칸째 지운다.
-    const thumb = /^https:\/\//.test(post.thumbnail || "")
-      ? `<img class="thumb" src="${escapeHtml(post.thumbnail)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.closest('.deal').classList.remove('has-thumb'); this.remove()">` : "";
+    const thumb = thumbnailHtml(post);
     return `<div class="deal${thumb ? " has-thumb" : ""}${hits.length ? " hit" : ""}${post.ended ? " ended" : ""}">
       ${thumb}
       <span class="tags">${sourceMark(post.source)}${also}${mallTag(post.mallInfo)}${post.ended ? `<span class="badge ended">종료</span>` : ""}${isNew(post) ? `<span class="badge new">새 글</span>` : ""}
@@ -1400,6 +1429,17 @@ $("sort").addEventListener("click", event => {
 // 로고 파일을 못 읽으면 머리글자 아이콘으로 바꾼다. (error 이벤트는 위로 올라오지 않아 캡처 단계에서 받는다)
 $("list").addEventListener("error", event => {
   const img = event.target;
+  if (img.matches?.("img.thumb")) {
+    const [next, ...rest] = JSON.parse(img.dataset.fallback);
+    if (next) {
+      img.dataset.fallback = JSON.stringify(rest);
+      img.src = next;
+    } else {
+      img.closest(".deal").classList.remove("has-thumb");
+      img.remove();
+    }
+    return;
+  }
   if (!img.matches?.(".mall img")) return;
   const glyph = document.createElement("i");
   glyph.setAttribute("aria-hidden", "true");
