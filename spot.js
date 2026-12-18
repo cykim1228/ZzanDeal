@@ -35,8 +35,7 @@
       alt: "주상, 인연관 연화가 풀어 드리는 그 사람과 나의 궁합 풀이",
       img728: `${HUB}/ads/jusang/gunghap-728x90.jpg`, img320: `${HUB}/ads/jusang/gunghap-320x100.jpg` },
     // 728×90 은 오른쪽 위에 찜하기 단추가 있어 「광고」 표시를 왼쪽 아래로 옮긴다(tag728).
-    // 출시 전이라 아직 상점 페이지가 없어 Steam 첫 화면으로 보낸다. 상점 주소가 생기면 바꾼다.
-    { name: "Oh, Sheet!", href: "https://store.steampowered.com/?utm_source=zzanzzan&utm_medium=banner&utm_campaign=ohsheet",
+    { name: "Oh, Sheet!", href: "https://store.steampowered.com/app/5485760/Oh_Sheet/?utm_source=zzanzzan&utm_medium=banner&utm_campaign=ohsheet",
       alt: "Oh, Sheet! 친구를 책상 밖으로 날려 버려! 최대 8명 온라인 종이 난투, Steam 찜하기",
       img728: `${HUB}/ads/ohsheet/wishlist-728x90.png`, img320: `${HUB}/ads/ohsheet/wishlist-320x100.png`, tag728: "bottom-left" },
   ];
