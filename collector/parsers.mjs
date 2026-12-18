@@ -110,6 +110,28 @@ export function parseCount(text) {
 
 /* ── 사이트별 읽기 ───────────────────────────────────────────────────────── */
 
+export function ppomppuImages(html) {
+  const images = new Map();
+  for (const [link] of html.matchAll(/<a\b[^>]*\bbaseList-thumb\b[^>]*>\s*<img\b[^>]*>/gi)) {
+    const id = firstMatch(decodeEntities(link), /[?&]no=(\d+)\b/);
+    const src = absoluteUrl(firstMatch(link, /<img\b[^>]*?\ssrc=["']([^"']+)/i));
+    if (id && /^https:\/\/cdn\d*\.ppomppu\.co\.kr\/zboard\/data/.test(src)) images.set(id, decodeEntities(src));
+  }
+  return images;
+}
+
+export function whatdealImage(html, key) {
+  const json = firstMatch(html, /<script\b[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/i);
+  if (!json) return null;
+  const article = [JSON.parse(json)].flat().find(row => row?.["@type"] === "Article"
+    && row.url?.startsWith(`https://whatdeal.kr/share/${key}/`));
+  const src = article?.image;
+  if (typeof src !== "string") return null;
+  if (src.startsWith(`https://whatdeal.kr/static/thumbcache/${key}.`)) return src;
+  if (key.startsWith("fmkorea_") && /^https:\/\/image\.fmkorea\.com\//.test(src)) return src;
+  return null;
+}
+
 export function parsePpomppu(xml, now) {
   return [...xml.matchAll(/<item>([\s\S]*?)<\/item>/g)].flatMap(([, item]) => {
     const link = decodeEntities(rssField(item, "link") ?? "");

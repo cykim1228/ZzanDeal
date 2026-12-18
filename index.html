@@ -116,7 +116,7 @@
   /* 조건 막대 */
   .filters { position: sticky; top: 0; z-index: 5; background: color-mix(in srgb, var(--color-background-body) 86%, transparent);
              backdrop-filter: blur(12px); padding: 12px 0; border-top: 1px solid var(--color-border); border-bottom: 1px solid var(--color-border); }
-  .filter-row { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+  .filter-row { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto auto; align-items: center; gap: 8px; }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
   .chip { flex: none; cursor: pointer; padding: 7px 14px; border: 1px solid var(--color-border-emphasized); border-radius: var(--radius-full);
           background: var(--color-background-card); font-size: 13px; font-weight: 600; white-space: nowrap; transition: background var(--duration-fast); }
@@ -124,6 +124,10 @@
   .chip:hover { background: var(--color-background-muted); }
   .chip[aria-pressed=true] { background: var(--color-accent); border-color: var(--color-accent); color: var(--color-on-accent); }
   .chip small { font-weight: 500; opacity: .7; margin-left: 4px; font-variant-numeric: tabular-nums; }
+  #viewMode { display: grid; place-items: center; width: 44px; height: 44px; cursor: pointer;
+              border: 1px solid var(--color-border-emphasized); border-radius: 50%; background: var(--color-background-card); }
+  #viewMode:hover { background: var(--color-neutral); }
+  #viewMode[aria-pressed=false] .lines, #viewMode[aria-pressed=true] .tiles { display: none; }
   .search-box { position: relative; }
   .search-box svg { position: absolute; top: 13px; left: 14px; color: var(--color-text-secondary); }
   .search, #filterToggle, .saved-toggle, .selects select, .price-range input, .filter-actions button {
@@ -197,7 +201,7 @@
 
   /* 글 목록 */
   .list { margin: 16px 0 20px; background: var(--color-background-card); border-radius: 1.25rem; overflow: hidden; box-shadow: var(--shadow-low); }
-  .deal { display: grid; grid-template-columns: 1fr auto; gap: 4px 14px; padding: 14px 20px; border-top: 1px solid var(--color-border); }
+  .deal { display: grid; grid-template-columns: minmax(0,1fr) fit-content(35%); gap: 1px 12px; padding: 5px 12px; align-content: center; border-top: 1px solid var(--color-border); }
   .deal:first-child { border-top: 0; }
   .deal:hover { background: var(--color-overlay-hover); }
   .deal:focus-visible { outline-offset: -2px; }
@@ -232,13 +236,13 @@
             font-style: normal; font-size: 10.5px; font-weight: 800; line-height: 1; }
   .mall:has(img) { padding: 3px 9px 3px 8px; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mall-ink) 14%, transparent); }
   .mall img { height: 16px; width: auto; max-width: 44px; object-fit: contain; display: block; }
-  .deal .title { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+  .deal .title { font-size: 15px; line-height: 1.35; font-weight: 600; overflow-wrap: anywhere; }
   /* 종료된 딜: 흐리게 하고 제목에 줄을 긋는다. */
   .badge.ended { background: var(--color-text-primary); color: var(--color-background-card); }
   .deal.ended .title { text-decoration: line-through; color: var(--color-text-secondary); font-weight: 500; }
   .deal.ended .price, .deal.ended .mall { opacity: .5; }
-  .deal .price { text-align: right; font-weight: 700; font-size: 15px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .deal .price small { display: block; font-size: 11.5px; font-weight: 400; color: var(--color-text-secondary); }
+  .deal .price { text-align: right; font-weight: 700; font-size: 15px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .deal .price small { margin-left: 6px; font-size: 11.5px; font-weight: 400; color: var(--color-text-secondary); }
   .empty { padding: 40px 16px; text-align: center; color: var(--color-text-secondary); }
   /* 글 한 줄 전체가 원글 링크로 눌리게 제목 링크를 줄 전체로 넓히고, 찜 버튼만 그 위에 올린다. */
   .deal { position: relative; }
@@ -295,8 +299,8 @@
   .star[aria-pressed=true] { color: #e0a100; }
   .also { display: contents; }
   /* 원본 비율을 유지하며 정사각형을 채우고 가운데를 기준으로 넘치는 부분을 자른다. */
-  .deal.has-thumb { --thumb-size: 98px; padding-left: calc(20px + var(--thumb-size) + 12px); min-height: calc(var(--thumb-size) + 29px); }
-  .deal .thumb { position: absolute; left: 20px; top: 50%; transform: translateY(-50%);
+  .deal.has-thumb { --thumb-size: 80px; padding-left: calc(18px + var(--thumb-size)); min-height: calc(var(--thumb-size) + 11px); }
+  .deal .thumb { position: absolute; left: 6px; top: 50%; transform: translateY(-50%);
                  width: var(--thumb-size); height: var(--thumb-size); object-fit: cover; object-position: center; border-radius: var(--radius-element);
                  background: var(--color-background-muted); pointer-events: none; }
   .deal.ended .thumb { opacity: .5; }
@@ -354,8 +358,9 @@
     .filters { padding: 8px 0; background: var(--color-background-body); }
     .filter-row { grid-template-columns: minmax(0,1fr) auto; }
     .filter-options { padding-top: 10px; }
-    .search-box { grid-column: 1 / -1; grid-row: 1; margin-right: 86px; }
-    .saved-toggle { grid-column: 2; grid-row: 1; justify-self: end; justify-content: center; width: 78px; padding: 0 4px; }
+    .search-box { grid-column: 1 / -1; grid-row: 1; margin-right: 138px; }
+    #viewMode { grid-column: 2; grid-row: 1; justify-self: end; }
+    .saved-toggle { grid-column: 2; grid-row: 1; margin-right: 52px; justify-self: end; justify-content: center; width: 78px; padding: 0 4px; }
     #filterToggle { padding: 0 10px; }
     .seg button { padding: 4px 10px; }
     #filterPanel:not([hidden]) { max-height: calc(100dvh - 128px - env(safe-area-inset-bottom)); }
@@ -366,18 +371,19 @@
     .opt-row label { min-height: 44px; }
     .keyword { max-width: 100%; overflow-wrap: anywhere; }
     .alerts-box, .list { margin-top: 10px; }
-    .deal { grid-template-columns: minmax(0,1fr); padding: 10px 14px 14px; gap: 4px; }
-    .deal.has-thumb { --thumb-size: 52px; padding-left: 14px; min-height: 0; grid-template-columns: minmax(0,1fr) var(--thumb-size); column-gap: 12px; }
-    .deal.has-thumb .price { grid-column: 1; grid-row: 3; }
-    .deal .thumb { position: static; transform: none; grid-column: 2; grid-row: 2 / 4; align-self: center; }
-    .deal.has-thumb .title { grid-column: 1; grid-row: 2; }
-    .deal .price { text-align: left; white-space: normal; overflow-wrap: anywhere; color: var(--color-accent); font-size: 16px; }
+    .deal { grid-template-columns: minmax(0,1fr); padding: 4px 8px; gap: 1px; }
+    .deal.has-thumb { --thumb-size: clamp(80px, 24vw, 94px); padding-left: calc(13px + var(--thumb-size)); }
+    .deal .thumb { left: 5px; }
+    .deal .title { font-size: 14px; }
+    .deal .price { text-align: left; line-height: 1.3; color: var(--color-accent); font-size: 16px; }
     .deal .price:empty { display: none; }
-    .deal .price small { display: inline; margin-left: 6px; }
-    .deal .tags { gap: 4px; }
-    .deal .meta { gap: 4px; }
+    .deal .tags { gap: 2px; }
+    .list:not(.cards) .has-thumb .badge { position: absolute; top: 6px; left: 6px; }
+    .list:not(.cards) .has-thumb .badge.ended + .badge.new { top: 26px; }
+    .deal .mall { max-width: calc(100% - 106px); }
+    .deal .meta { gap: 1px 3px; font-size: 11px; }
     .deal .meta > span { white-space: normal; overflow-wrap: anywhere; }
-    .star, .trend { width: 40px; height: 40px; }
+    .star, .trend { width: 34px; height: 34px; }
     .star { font-size: 21px; }
     /* 글마다 정보 줄이 두세 줄로 꺾여 '추천 0'만 한 줄에 남는다. 날짜·시각은 빼고 '몇 분 전'만 둔다. */
     .deal .meta > span.abs, .deal .meta > span.abs + span { display: none; }
@@ -394,7 +400,38 @@
     .brand .name { white-space: nowrap; }
     .others { padding: 0 12px; font-size: 12px; }
     #filterToggle svg { display: none; }
+    .search::placeholder { font-size: 13px; }
     .seg button { padding-inline: 7px; }
+  }
+  /* 카드 보기에서도 같은 글과 버튼을 사용한다. */
+  .list.cards:has(.deal) { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 12px;
+                           background: none; box-shadow: none; overflow: visible; }
+  .cards > .zz-spot { grid-column: 1 / -1; }
+  .list.cards > .zz-spot { padding: 0; border: 0; }
+  .cards .deal { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 0 0 10px;
+                 gap: 6px; border: 0; border-radius: 16px; overflow: hidden; box-shadow: var(--shadow-low); }
+  .cards .deal:not(.hit) { background: var(--color-background-card); }
+  .cards .deal:hover { box-shadow: inset 0 0 0 1px var(--color-border-emphasized), var(--shadow-low); }
+  .cards .deal > :is(.tags,.title,.price,.meta) { margin-inline: 10px; }
+  .cards .deal .thumb, .cards .deal:not(.has-thumb)::before {
+    position: static; transform: none; width: 100%; height: auto; aspect-ratio: 1; border-radius: 0; flex: none; }
+  .cards .deal:not(.has-thumb)::before { content: "이미지 없음"; display: grid; place-items: center;
+    font-size: 12px; color: var(--color-text-secondary); background: var(--color-background-muted); }
+  .cards .deal :is(.trend,.star) { position: absolute; top: 6px; right: 6px; width: 34px; height: 34px;
+    background: var(--color-background-card); box-shadow: var(--shadow-low); }
+  .cards .deal .trend { right: 44px; }
+  .cards .deal .trend, .cards .star[aria-pressed=false] { color: var(--color-text-secondary); }
+  .cards .deal .tags { gap: 4px; margin-top: 2px; }
+  .cards .deal .mall { max-width: calc(100% - 34px); }
+  .cards .deal .price { text-align: left; color: var(--color-accent); font-size: 16px; line-height: 1.35; }
+  .cards .deal .price:empty { display: none; }
+  .cards .deal .meta { margin-top: auto; gap: 1px 4px; font-size: 11px; overflow-wrap: anywhere; }
+  .cards .meta > span { white-space: normal; }
+  .cards .meta .abs, .cards .meta .abs + span { display: none; }
+  @media (max-width: 720px) {
+    .list.cards:has(.deal) { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+    .cards .deal > :is(.tags,.title,.price,.meta) { margin-inline: 8px; }
+    .cards .deal .meta { column-gap: 2px; }
   }
 </style>
 </head>
@@ -435,6 +472,12 @@
         <button type="button" data-sort="likes" aria-pressed="false">추천순</button>
         <button type="button" data-sort="views" aria-pressed="false">조회순</button>
       </div>
+      <button type="button" id="viewMode" aria-controls="list" aria-label="카드 보기" aria-pressed="false" title="카드 보기">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path class="tiles" d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/>
+          <path class="lines" d="M3 5h2m4 0h12M3 12h2m4 0h12M3 19h2m4 0h12"/>
+        </svg>
+      </button>
     </div>
     <section id="filterPanel" aria-label="핫딜 조건" hidden>
       <div class="filter-options" tabindex="0" role="group" aria-label="상세 조건">
@@ -546,7 +589,19 @@ let selectedSource = null, selectedMall = null, searchText = "", sortBy = "new";
 const MUTES_KEY = "zzandeal.mutes";     // 제외 키워드
 const SAVED_KEY = "zzandeal.saved";     // 찜한 글 (글이 목록에서 밀려나도 남도록 내용째 저장한다)
 const SAVED_MAX = 200;
-const PAGE_SIZE = 30;                   // 한 쪽에 보여주는 글 수
+const PAGE_SIZE = 20;                   // 한 쪽에 보여주는 글 수
+const VIEW_KEY = "zzandeal.view";
+function setCardView(cards) {
+  $("list").classList.toggle("cards", cards);
+  $("viewMode").setAttribute("aria-pressed", String(cards));
+  $("viewMode").title = cards ? "목록 보기" : "카드 보기";
+}
+try { setCardView(localStorage.getItem(VIEW_KEY) === "cards"); } catch {}
+$("viewMode").addEventListener("click", () => {
+  const cards = !$("list").classList.contains("cards");
+  setCardView(cards);
+  try { localStorage.setItem(VIEW_KEY, cards ? "cards" : "list"); } catch {}
+});
 const FEED_AD_AFTER = 10;               // 쪽마다 이 수만큼 글을 보여준 뒤 광고 한 칸을 넣는다
 // 목록 속 광고 칸은 한 번만 만들어 두고, 목록을 다시 그릴 때마다 제자리로 옮긴다. 새로 만들면 광고를 다시 불러온다.
 const feedAd = Object.assign(document.createElement("div"), { className: "zz-spot" });

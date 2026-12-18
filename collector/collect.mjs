@@ -18,7 +18,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { SOURCES, parseRuliwebCounts, WHATDEAL_RSS, parseWhatdeal } from "./parsers.mjs";
+import { SOURCES, parseRuliwebCounts, WHATDEAL_RSS, parseWhatdeal, ppomppuImages, whatdealImage } from "./parsers.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DB_SCHEMA = "zzandeal";
@@ -96,11 +96,51 @@ function createDb(url, secret) {
   };
 }
 
-export async function save(db, source, deals, now, feedIds) {
+export async function fillImages(source, deals, read) {
+  const missing = deals.filter(deal => !deal.thumbnail);
+  if (!missing.length) return;
+  if (source.key === "ppomppu") {
+    try {
+      const images = ppomppuImages(await read("https://www.ppomppu.co.kr/zboard/zboard.php?id=ppomppu"));
+      for (const deal of missing) deal.thumbnail = images.get(deal.source_id) ?? null;
+    } catch (error) {
+      console.warn("[ppomppu] 이미지 목록 조회 실패", error.message);
+    }
+  } else if (source.feed) {
+    // 출처마다 한 번에 한 글씩 읽고, 접근 거절이나 장애가 발생하면 이번 회차는 쉰다.
+    for (const deal of missing) {
+      const key = `${source.key}_${deal.source_id}`;
+      try {
+        deal.thumbnail = whatdealImage(await read(`https://whatdeal.kr/share/${key}`), key);
+      } catch (error) {
+        if (error.message === "응답 404" || error instanceof SyntaxError) continue;
+        console.warn(`[${key}] 이미지 조회 실패`, error.message);
+        break;
+      }
+    }
+  }
+}
+
+export async function save(db, source, deals, now, feedIds, read = fetchText) {
   // 올린 시각은 처음 넣은 값을 지킨다 (퀘이사존은 "5시간 전" 같은 어림값이라 읽을 때마다 조금씩 달라진다).
   const ids = deals.map((deal) => `"${deal.source_id}"`).join(",");
-  const known = await db(`posts?select=source_id,posted_at,price,ended&source=eq.${source.key}&source_id=in.(${ids})`);
+  const known = await db(`posts?select=source_id,posted_at,price,ended,thumbnail&source=eq.${source.key}&source_id=in.(${ids})`);
   const before = new Map(known.map((row) => [row.source_id, row]));
+  for (const deal of deals) deal.thumbnail ||= before.get(deal.source_id)?.thumbnail ?? null;
+  await fillImages(source, deals, read);
+  // 이미 저장한 RSS 글은 비어 있는 이미지 한 칸만 채운다.
+  for (const { source_id, thumbnail } of deals) {
+    const old = before.get(source_id);
+    if (feedIds.has(source_id) && old && !old.thumbnail && thumbnail) {
+      try {
+        await db(`posts?source=eq.${source.key}&source_id=eq.${source_id}&thumbnail=is.null`, {
+          method: "PATCH", body: { thumbnail }, prefer: "return=minimal",
+        });
+      } catch (error) {
+        console.warn(`[${source.key}_${source_id}] 이미지 저장 실패`, error.message);
+      }
+    }
+  }
   // RSS는 새 글만 보충한다. 원 게시판에서 확인한 종료 여부·추천수·가격을 지킨다.
   deals = deals.filter(deal => !feedIds.has(deal.source_id) || !before.has(deal.source_id));
   if (!deals.length) return { added: 0, changed: 0 };
@@ -201,6 +241,8 @@ async function main() {
         result.missed = true;
       }
     } else {
+      await fillImages(source, deals, fetchText);
+      console.log(`  [${source.key}] 이미지 ${deals.filter(deal => deal.thumbnail).length}/${deals.length}`);
       const first = deals[0];
       console.log(`  예) [${source.key}] ${first.mall ?? "-"} | ${first.title} | ${first.price ?? "-"} | ${first.url}`);
     }

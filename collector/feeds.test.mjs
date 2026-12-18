@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseWhatdeal } from "./parsers.mjs";
+import { parseWhatdeal, ppomppuImages, whatdealImage } from "./parsers.mjs";
 import { save } from "./collect.mjs";
 
 const now = new Date("2026-12-16T07:20:00Z");
@@ -39,9 +39,41 @@ test("RSS로 기존 종료 글을 되살리지 않고 새 글만 저장", async 
     writes.push(opts.body);
     return opts.body;
   };
-  const result = await save(db, { key: "fmkorea" }, fmkorea, now, new Set(["1", "2"]));
+  const result = await save(db, { key: "fmkorea", feed: true }, fmkorea, now, new Set(["1", "2"]), async () => "");
   assert.equal(result.added, 1);
   assert.deepEqual(writes[0].map(r => r.source_id), ["2"]);
   assert.equal(writes[0][0].stats_at, null);
   assert.equal(writes[1].length, 1);
+});
+
+test("뽐뿌 목록에서 글 번호별 상품 이미지만 읽기", () => {
+  const images = ppomppuImages(`<a class="baseList-thumb" href="view.php?id=ppomppu&amp;no=42"><img alt="" src="//cdn4.ppomppu.co.kr/zboard/data/_thumb/ppomppu/2/small_42.jpg?t=123"></a>
+    <a class="baseList-thumb" href="view.php?id=ppomppu&no=43"><img src="//cdn3.ppomppu.co.kr/st/www/img/noimage/noimage.jpg"></a>`);
+  assert.deepEqual([...images], [["42", "https://cdn4.ppomppu.co.kr/zboard/data/_thumb/ppomppu/2/small_42.jpg?t=123"]]);
+});
+
+const share = (key, image) => `<script type="application/ld+json">[{"@type":"Article",
+  "url":"https://whatdeal.kr/share/${key}/abc","image":"${image}"}]</script>`;
+
+test("공유 페이지의 해당 글 이미지만 사용", () => {
+  const src = "https://image.fmkorea.com/files/attach/1.webp";
+  assert.equal(whatdealImage(share("fmkorea_1", src), "fmkorea_1"), src);
+  assert.equal(whatdealImage(share("fmkorea_1", src), "fmkorea_2"), null);
+  assert.equal(whatdealImage(share("arca_1", "https://whatdeal.kr/static/logo.png"), "arca_1"), null);
+});
+
+test("기존 RSS 글의 빈 이미지만 보충하고 이미 있는 이미지는 다시 요청하지 않음", async () => {
+  const { arca } = parseWhatdeal(item("arca_1", "") + item("arca_2", ""), now);
+  const src = "https://whatdeal.kr/static/thumbcache/arca_1.webp";
+  const reads = [], writes = [];
+  const db = async (path, opts) => {
+    if (!opts) return [{ source_id: "1", ended: true, thumbnail: null }, { source_id: "2", thumbnail: "old" }];
+    writes.push([path, opts.method, opts.body]);
+  };
+  await save(db, { key: "arca", feed: true }, arca, now, new Set(["1", "2"]), async url => {
+    reads.push(url);
+    return share("arca_1", src);
+  });
+  assert.deepEqual(reads, ["https://whatdeal.kr/share/arca_1"]);
+  assert.deepEqual(writes, [["posts?source=eq.arca&source_id=eq.1&thumbnail=is.null", "PATCH", { thumbnail: src }]]);
 });
